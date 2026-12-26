@@ -265,57 +265,72 @@ export function DemoShell({ children }: { children: ReactNode }) {
 
           {/* Top Bar */}
           <motion.header
-            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 pb-3 pt-4 sm:px-6 lg:grid-cols-[auto_1fr_auto] lg:gap-4 lg:pb-4 lg:pl-[96px] lg:pr-7 lg:pt-5"
+            className="flex flex-col gap-3 px-4 pb-3 pt-4 sm:px-6 lg:pb-4 lg:pl-[96px] lg:pr-7 lg:pt-5"
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, ease: EXPO }}
           >
-            <Link href="/demo" className="inline-flex min-w-0 items-center gap-2.5 rounded-[14px]">
-              <span className="grid h-10 w-10 flex-none place-items-center rounded-[13px] bg-[var(--cb-pill)] text-[var(--cb-on-pill)]">
-                <Tractor className="h-5 w-5" />
-              </span>
-              <span className="grid min-w-0 leading-[1.2]">
-                <b className="truncate text-[16px] font-bold tracking-[-0.02em]">
-                  KrishiFleet <span className="opacity-70">OS</span>
-                </b>
-                <small className="cb-muted whitespace-nowrap text-[11px] max-xl:hidden">
-                  Dharti Agri Rentals
-                </small>
-              </span>
-            </Link>
+            <div className="flex w-full items-center justify-between gap-4">
+              <Link
+                href="/demo"
+                className="inline-flex shrink-0 items-center gap-2.5 rounded-[14px] whitespace-nowrap"
+              >
+                <span className="grid h-10 w-10 flex-none place-items-center rounded-[13px] bg-[var(--cb-pill)] text-[var(--cb-on-pill)]">
+                  <Tractor className="h-5 w-5" />
+                </span>
+                <span className="grid leading-[1.2]">
+                  <b className="text-[16px] font-bold tracking-[-0.02em] whitespace-nowrap">
+                    KrishiFleet <span className="opacity-70">OS</span>
+                  </b>
+                  <small className="cb-muted whitespace-nowrap text-[11px]">
+                    Dharti Agri Rentals
+                  </small>
+                </span>
+              </Link>
 
-            <div className="hidden w-full min-w-0 max-w-full justify-self-center lg:flex lg:justify-center overflow-hidden">
+              <div className="hidden min-w-0 flex-1 justify-center xl:flex overflow-hidden">
+                <PillNavTabs
+                  label="Primary"
+                  items={tabsWithCounts}
+                  activeHref={activeHref}
+                  onSelect={(href) => router.push(href)}
+                />
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-amber-300/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-950 shadow-xs whitespace-nowrap"
+                  title="Interactive preview using clearly labelled sample data. No live database is modified."
+                >
+                  <ShieldAlert className="h-3 w-3 shrink-0" />
+                  <span className="hidden sm:inline">DEMO · Sample Data</span>
+                  <span className="sm:hidden">DEMO</span>
+                </span>
+                <Link
+                  href="/login"
+                  className="cb-btn h-9 px-3 text-xs hidden sm:inline-flex shrink-0"
+                >
+                  <LogIn size={14} />
+                  Sign In
+                </Link>
+                <Link
+                  href="/demo/settings"
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--cb-glass-2)] text-xs font-bold shadow-[inset_0_0_0_1px_var(--cb-rim)]"
+                  title="Demo Admin Settings"
+                >
+                  DA
+                </Link>
+              </div>
+            </div>
+
+            {/* Dedicated pill bar row on lg (1024–1279px) so zero overlap ever happens */}
+            <div className="hidden w-full justify-center lg:flex xl:hidden">
               <PillNavTabs
-                label="Primary"
+                label="Primary tablet"
                 items={tabsWithCounts}
                 activeHref={activeHref}
                 onSelect={(href) => router.push(href)}
               />
-            </div>
-
-            <div className="flex items-center gap-2 justify-self-end shrink-0">
-              <span
-                className="inline-flex items-center gap-1 rounded-full bg-amber-300/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-950 shadow-xs whitespace-nowrap"
-                title="Interactive preview using clearly labelled sample data. No live database is modified."
-              >
-                <ShieldAlert className="h-3 w-3 shrink-0" />
-                <span className="hidden xl:inline">DEMO · Sample Data</span>
-                <span className="xl:hidden">DEMO</span>
-              </span>
-              <Link
-                href="/login"
-                className="cb-btn h-9 px-3 text-xs hidden sm:inline-flex"
-              >
-                <LogIn size={14} />
-                Sign In
-              </Link>
-              <Link
-                href="/demo/settings"
-                className="grid h-9 w-9 place-items-center rounded-full bg-[var(--cb-glass-2)] text-xs font-bold shadow-[inset_0_0_0_1px_var(--cb-rim)]"
-                title="Demo Admin Settings"
-              >
-                DA
-              </Link>
             </div>
           </motion.header>
 
