@@ -1,14 +1,35 @@
-# Local reproducible dev & integration-testing stack for KrishiFleet OS.
-# IMPORTANT: This local Postgres service is ONLY for local development/testing.
+# Local reproducible dev & hackathon demo stack for KrishiFleet OS.
+# IMPORTANT: This local PostgreSQL database (krishifleet_local) is ONLY for local demo/testing.
 # Production MUST always connect to Neon PostgreSQL (lively-union-91859306).
 
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: krishifleet-local-pg
+    ports:
+      - "127.0.0.1:5433:5432"
+    environment:
+      POSTGRES_DB: krishifleet_local
+      POSTGRES_USER: krishifleet
+      POSTGRES_PASSWORD: krishifleet_local_dev
+    volumes:
+      - krishifleet_local_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U krishifleet -d krishifleet_local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   app:
     build:
       context: .
       dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     env_file:
       - path: .env.local
         required: false
@@ -17,3 +38,6 @@ services:
       NEXT_PUBLIC_APP_URL: http://localhost:3000
       BETTER_AUTH_URL: http://localhost:3000
     restart: unless-stopped
+
+volumes:
+  krishifleet_local_pgdata:

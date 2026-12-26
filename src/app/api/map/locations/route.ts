@@ -103,7 +103,7 @@ export async function GET() {
         longitude: number | null
         scheduled_date: string | null
       }>(
-        `SELECT id, job_code, status, latitude, longitude, scheduled_date
+        `SELECT id, job_code, status, latitude, longitude, job_date AS scheduled_date
          FROM jobs
          ORDER BY created_at DESC
          LIMIT 200`

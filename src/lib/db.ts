@@ -17,13 +17,16 @@ export function isDatabaseConfigured(): boolean {
 
 export function getPool(): Pool {
   if (!globalThis.__krishifleetPgPool) {
+    const dbUrl = process.env.DATABASE_URL || ''
+    const isLocal =
+      dbUrl.includes('localhost') ||
+      dbUrl.includes('127.0.0.1') ||
+      dbUrl.includes('sslmode=disable')
     globalThis.__krishifleetPgPool = new Pool({
-      connectionString: process.env.DATABASE_URL,
+      connectionString: dbUrl,
       max: 10,
       idleTimeoutMillis: 30000,
-      ssl: process.env.DATABASE_URL?.includes('localhost')
-        ? undefined
-        : { rejectUnauthorized: false },
+      ssl: isLocal ? false : { rejectUnauthorized: false },
     })
   }
   return globalThis.__krishifleetPgPool
