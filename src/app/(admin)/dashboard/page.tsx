@@ -4,24 +4,55 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  Tractor,
   CalendarCheck,
-  HardHat,
-  AlertTriangle,
-  IndianRupee,
+  Clock,
+  Download,
+  Check,
+  ArrowRight,
+  Users,
+  Tractor,
+  Briefcase,
   Fuel,
   FileText,
-  Landmark,
-  Users,
-  Briefcase,
+  IndianRupee,
+  AlertTriangle,
   Wrench,
-  Plus,
+  HardHat,
+  Landmark,
+  MapPin,
+  BarChart3,
+  Bell,
+  Settings,
+  Compass,
+  CalendarClock,
+  Wallet,
 } from 'lucide-react'
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip } from 'recharts'
-import { formatINR } from '@/lib/utils'
-import { PageHeader, StatCard, StatusBadge } from '@/components/ui/DataUI'
+import { motion } from 'framer-motion'
+import {
+  Segmented,
+  KpiTile,
+  MiniBars,
+  Spark,
+  MiniRing,
+  Equaliser,
+  Land,
+  Gauge,
+  MonthlyRevenueLensChart,
+  FieldDemandHeatmap,
+  StatusDonut,
+  InfoDot,
+  type FleetScope,
+} from '@/components/demo/CorbelPrimitives'
 
 interface OverviewData {
+  totalFarmers?: number
+  totalEquipment?: number
+  smallToolsCount?: number
+  fleetUtilizationPct?: number
+  monthlyRevenueCur?: number[]
+  monthlyRevenuePrev?: number[]
+  monthlyBookings?: number[]
+  demandMatrix?: number[][]
   operations: {
     jobsToday: number
     pendingAllocations: number
@@ -68,54 +99,56 @@ interface OverviewData {
     upiCollected: number
     unpaidInvoices: number
   }
-  operatorProductivity: Array<{
-    id: string
-    name: string
-    status: string
-    completedJobs: number
-    workingHours: number
-    areaCovered: number
-    payoutDue: number
-  }>
   maintenanceSummary: {
     openBreakdowns: number
     totalRepairCost: number
     totalServiceCost: number
     unavailableMachines: number
   }
-  subsidySummary: {
-    applications: number
-    estimatedAmount: number
-    approvedAmount: number
-    receivedAmount: number
-  }
 }
 
-const QUICK_ACTIONS = [
-  { label: 'Register Farmer', href: '/farmers', icon: Users },
-  { label: 'Create Booking', href: '/bookings', icon: CalendarCheck },
-  { label: 'Allocate Fleet', href: '/scheduling', icon: Tractor },
-  { label: 'Schedule Job', href: '/jobs', icon: Briefcase },
-  { label: 'Record Fuel', href: '/fuel', icon: Fuel },
-  { label: 'Generate Invoice', href: '/invoices', icon: FileText },
-  { label: 'Record Payment', href: '/payments', icon: IndianRupee },
-  { label: 'Report Breakdown', href: '/maintenance', icon: AlertTriangle },
-  { label: 'Issue Small Tool', href: '/tools', icon: Wrench },
-  { label: 'Operator Payout', href: '/payouts', icon: HardHat },
-  { label: 'Subsidy Claim', href: '/subsidy', icon: Landmark },
+const MODULE_LINKS = [
+  { label: 'Farmers', href: '/farmers', icon: Users },
+  { label: 'Villages & Fields', href: '/villages', icon: MapPin },
+  { label: 'Bookings', href: '/bookings', icon: CalendarCheck },
+  { label: 'Scheduling', href: '/scheduling', icon: CalendarClock },
+  { label: 'Equipment', href: '/equipment', icon: Tractor },
+  { label: 'Operators', href: '/operators', icon: HardHat },
+  { label: 'Field Jobs', href: '/jobs', icon: Briefcase },
+  { label: 'Small Tools', href: '/tools', icon: Wrench },
+  { label: 'Maintenance', href: '/maintenance', icon: AlertTriangle },
+  { label: 'Fuel / Diesel', href: '/fuel', icon: Fuel },
+  { label: 'Invoices', href: '/invoices', icon: FileText },
+  { label: 'Payments', href: '/payments', icon: IndianRupee },
+  { label: 'Payouts', href: '/payouts', icon: Wallet },
+  { label: 'Subsidies', href: '/subsidy', icon: Landmark },
+  { label: 'Reports', href: '/reports', icon: BarChart3 },
+  { label: 'Notifications', href: '/notifications', icon: Bell },
+  { label: 'GPS Map', href: '/dashboard/map', icon: Compass },
+  { label: 'Settings', href: '/settings', icon: Settings },
+]
+
+const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`
+
+const EMPTY_MATRIX = [
+  [0, 0, 0, 0, 0, 0, 0],
+  [0, 0, 0, 0, 0, 0, 0],
+  [0, 0, 0, 0, 0, 0, 0],
+  [0, 0, 0, 0, 0, 0, 0],
 ]
 
 export default function DashboardPage() {
   const router = useRouter()
-  const [season, setSeason] = useState<'all' | 'soybean' | 'wheat'>('all')
+  const [scope, setScope] = useState<FleetScope>('all')
   const [data, setData] = useState<OverviewData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [exported, setExported] = useState(false)
 
   useEffect(() => {
     let active = true
     async function load() {
-      const res = await fetch(`/api/dashboard/overview?season=${season}`, {
+      const res = await fetch(`/api/dashboard/overview?season=all`, {
         credentials: 'same-origin',
         cache: 'no-store',
       }).catch(() => null)
@@ -145,269 +178,321 @@ export default function DashboardPage() {
       setError(null)
       setLoading(false)
     }
-    const t = setTimeout(() => { void load() }, 0)
+    const timer = setTimeout(() => { void load() }, 0)
     return () => {
       active = false
-      clearTimeout(t)
+      clearTimeout(timer)
     }
-  }, [season, router])
+  }, [router])
+
+  const machines = data?.machineProfitability || []
+  const scopedMachines = machines.filter((m) => {
+    const isTool = ['sprayer', 'other'].includes((m.category || '').toLowerCase())
+    if (scope === 'heavy') return !isTool
+    if (scope === 'tools') return isTool
+    return true
+  })
+
+  const availableCount = scopedMachines.filter((m) => m.status === 'available').length
+  const rentedCount = scopedMachines.filter((m) => m.status === 'rented').length
+  const maintCount = scopedMachines.filter((m) => ['maintenance', 'breakdown'].includes(m.status)).length
+  const totalScoped = scopedMachines.length
+  const avgUtil = totalScoped > 0 ? Math.round((rentedCount / totalScoped) * 100) : 0
 
   const ops = data?.operations
-  const funnel = data?.funnel
   const col = data?.collections
-  const maint = data?.maintenanceSummary
-  const sub = data?.subsidySummary
+  const funnel = data?.funnel
+  const activeBookings = (funnel?.confirmed || 0) + (funnel?.pending || 0) + (funnel?.ongoing || 0)
+  const totalBilled = col?.totalBilled || 0
+  const outstandingDues = col?.outstanding || 0
+  const revCur = data?.monthlyRevenueCur?.length === 12 ? data.monthlyRevenueCur : Array(12).fill(0)
+  const revPrev = data?.monthlyRevenuePrev?.length === 12 ? data.monthlyRevenuePrev : Array(12).fill(0)
+  const bookingsByMonth = data?.monthlyBookings?.length === 12 ? data.monthlyBookings : Array(12).fill(0)
+  const demandMatrix = data?.demandMatrix?.length === 4 ? data.demandMatrix : EMPTY_MATRIX
+
+  // Real composite operational score derived strictly from live database ratios
+  const healthyRatio = totalScoped > 0 ? (totalScoped - maintCount) / totalScoped : 0
+  const score = totalScoped > 0 ? Math.round(healthyRatio * 65 + (avgUtil / 100) * 35) : 0
+  const scoreD = maintCount === 0 && totalScoped > 0 ? 1 : -maintCount
+
+  const sparkValues = revCur.slice(-8)
+  const sparkHasSignal = sparkValues.some((v) => v > 0)
+
+  function handleExport() {
+    if (!data) return
+    const rows = [
+      ['KrishiFleet OS', `Live PostgreSQL Export (${scope})`],
+      [],
+      ['Metric', 'Value'],
+      ['Farmers', data.totalFarmers ?? 0],
+      ['Equipment units (scoped)', totalScoped],
+      ['Available machines', availableCount],
+      ['Machines in use', rentedCount],
+      ['Machines under maintenance/breakdown', maintCount],
+      ['Active bookings', activeBookings],
+      ['Season revenue (INR)', data.seasonPerformance.revenue],
+      ['Total billed (INR)', totalBilled],
+      ['Total collected (INR)', col?.totalCollected ?? 0],
+      ['Pending dues (INR)', outstandingDues],
+      ['Fleet utilization (%)', avgUtil],
+    ]
+    const csv = rows.map((r) => r.join(',')).join('\n')
+    try {
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `krishifleet-live-${scope}.csv`
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch {
+      /* ignore blocked downloads */
+    }
+    setExported(true)
+    setTimeout(() => setExported(false), 1600)
+  }
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="KrishiFleet OS — Control Center"
-        description="Real-time operational metrics across all 17 KrishiFleet OS modules"
-        actions={
-          <div className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 p-1">
-            {(['all', 'soybean', 'wheat'] as const).map((s) => (
-              <button
-                key={s}
-                onClick={() => setSeason(s)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize transition ${
-                  season === s
-                    ? 'bg-emerald-500 text-slate-950'
-                    : 'text-slate-300 hover:bg-white/5'
-                }`}
-              >
-                {s === 'all' ? 'All Seasons' : `${s} Season`}
-              </button>
-            ))}
-          </div>
-        }
-      />
+    <div className="flex flex-col gap-4">
+      {/* Top Action Strip */}
+      <motion.div
+        className="flex flex-wrap items-center justify-between gap-2.5"
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+      >
+        <Segmented<FleetScope>
+          label="Fleet scope"
+          items={[
+            { id: 'all', label: 'Overview' },
+            { id: 'heavy', label: 'Heavy Fleet' },
+            { id: 'tools', label: 'Small Tools' },
+          ]}
+          value={scope}
+          onChange={setScope}
+        />
+
+        <p className="cb-faint flex items-center gap-1.5 text-[12.5px] max-md:hidden">
+          <Clock size={14} aria-hidden="true" />
+          Live PostgreSQL data · {data?.totalFarmers ?? 0} farmers · {ops?.availableOperators ?? 0} operators free
+        </p>
+
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className="cb-btn"
+            onClick={() => router.push('/bookings')}
+          >
+            <CalendarCheck size={15} />
+            Open Bookings
+          </button>
+          <button
+            type="button"
+            className="cb-btn cb-btn-ink"
+            onClick={handleExport}
+            disabled={!data}
+          >
+            {exported ? <Check size={15} /> : <Download size={15} />}
+            Export
+          </button>
+        </div>
+      </motion.div>
 
       {error && (
-        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200">
+        <div className="rounded-2xl border border-amber-600/30 bg-amber-100/90 p-4 text-xs font-medium text-amber-950">
           {error}
         </div>
       )}
 
-      {/* Quick Actions Bar */}
-      <div className="flex flex-wrap gap-2">
-        {QUICK_ACTIONS.map((qa) => {
-          const Icon = qa.icon
-          return (
-            <Link
-              key={qa.label}
-              href={qa.href}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-medium text-slate-200 hover:border-emerald-500/40 hover:text-emerald-300 transition"
+      {loading && !data ? (
+        <div className="grid grid-cols-12 gap-4">
+          {[0, 1, 2, 3].map((idx) => (
+            <div
+              key={idx}
+              className="col-span-6 h-36 animate-pulse rounded-[26px] bg-[var(--cb-glass-2)] lg:col-span-3"
+            />
+          ))}
+          <div className="col-span-12 h-72 animate-pulse rounded-[26px] bg-[var(--cb-glass-2)] lg:col-span-4" />
+          <div className="col-span-12 h-72 animate-pulse rounded-[26px] bg-[var(--cb-glass-2)] lg:col-span-8" />
+        </div>
+      ) : (
+        <div className="grid grid-cols-12 gap-4 max-sm:gap-3">
+          {/* 4 Solid Corbel KPI Tiles backed by REAL PostgreSQL metrics */}
+          <section aria-label="Key figures" className="col-span-12 grid grid-cols-2 gap-4 max-sm:gap-2.5 lg:grid-cols-4">
+            <KpiTile
+              i={0}
+              tone="sky"
+              label="Active Bookings"
+              tip="Confirmed, pending, and ongoing bookings from PostgreSQL."
+              value={activeBookings}
+              format={(n) => String(Math.round(n))}
+              delta={0}
+              more="Manage bookings"
+              onMore={() => router.push('/bookings')}
             >
-              <Icon className="h-3.5 w-3.5 text-emerald-400" />
-              {qa.label}
-            </Link>
-          )
-        })}
-      </div>
+              <MiniBars
+                values={[
+                  Math.max(2, funnel?.completed || 0),
+                  Math.max(2, data?.seasonPerformance.bookings || 0),
+                  Math.max(2, activeBookings),
+                ]}
+              />
+            </KpiTile>
 
-      {/* SECTION 1 — Today's Operations */}
-      <section className="space-y-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-          1. Today&apos;s Operations
-        </h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <Link href="/jobs"><StatCard label="Jobs Today" value={loading ? '—' : ops?.jobsToday ?? 0} accent="emerald" /></Link>
-          <Link href="/bookings"><StatCard label="Pending Alloc." value={loading ? '—' : ops?.pendingAllocations ?? 0} accent="amber" /></Link>
-          <Link href="/equipment"><StatCard label="Avail. Machines" value={loading ? '—' : ops?.availableMachines ?? 0} subtext={`${ops?.machinesInUse ?? 0} in use`} accent="cyan" /></Link>
-          <Link href="/operators"><StatCard label="Avail. Operators" value={loading ? '—' : ops?.availableOperators ?? 0} accent="emerald" /></Link>
-          <Link href="/maintenance"><StatCard label="Urgent Breakdowns" value={loading ? '—' : ops?.urgentBreakdowns ?? 0} subtext={`${ops?.machinesUnderRepair ?? 0} under repair`} accent="rose" /></Link>
+            <KpiTile
+              i={1}
+              tone="mint"
+              label="Total Billed"
+              tip="Total non-void invoice amount billed in PostgreSQL."
+              value={totalBilled}
+              format={inr}
+              delta={0}
+              more="View invoices & dues"
+              onMore={() => router.push('/invoices')}
+            >
+              <Spark values={sparkHasSignal ? sparkValues : [0, 0, totalBilled, totalBilled]} />
+            </KpiTile>
+
+            <KpiTile
+              i={2}
+              tone="lemon"
+              label="Fleet Utilization"
+              tip="Percentage of scoped equipment currently rented out."
+              value={avgUtil}
+              format={(n) => `${Math.round(n)}%`}
+              delta={0}
+              more="Inspect equipment"
+              onMore={() => router.push('/equipment')}
+            >
+              <MiniRing share={avgUtil / 100} />
+            </KpiTile>
+
+            <KpiTile
+              i={3}
+              tone="coral"
+              label="Pending Dues"
+              tip="Outstanding unpaid balance across active invoices."
+              value={outstandingDues}
+              format={inr}
+              delta={0}
+              more="Record payments"
+              onMore={() => router.push('/payments')}
+            >
+              <Equaliser
+                values={[
+                  0.25,
+                  col?.unpaidInvoices ? 0.65 : 0.15,
+                  totalBilled > 0 ? Math.min(1, outstandingDues / totalBilled) : 0.1,
+                  0.45,
+                  0.35,
+                  col?.unpaidInvoices ? 0.72 : 0.2,
+                  0.3,
+                  0.4,
+                ]}
+              />
+            </KpiTile>
+          </section>
+
+          {/* Left 4-col Deep Forest Gauge Tile */}
+          <Land
+            i={1}
+            className="cb-ocean col-span-12 flex flex-col p-5 max-sm:p-4 lg:col-span-4"
+            label="Fleet performance"
+          >
+            <header className="mb-3 flex min-h-8 items-center">
+              <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+                Fleet performance{' '}
+                <InfoDot text="Computed from live operational machine ratio (65%) and active utilization (35%)." />
+              </h2>
+            </header>
+            <Gauge score={score} scoreD={scoreD} />
+            <div className="mt-4 grid gap-1">
+              <h3 className="text-sm font-semibold">
+                {totalScoped === 0
+                  ? 'No equipment in scope'
+                  : maintCount === 0
+                    ? 'All machines operational'
+                    : `${maintCount} unit${maintCount === 1 ? '' : 's'} under repair`}
+              </h3>
+              <p className="cb-muted text-[12.5px]">
+                {`${availableCount} available · ${rentedCount} in use · ${funnel?.completed || 0} completed jobs · Season revenue ${inr(data?.seasonPerformance.revenue || 0)}.`}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => router.push('/maintenance')}
+              className="mt-auto inline-flex items-center gap-1.5 self-start pt-4 text-[12.5px] font-semibold underline decoration-[var(--cb-line-2)] underline-offset-[3px] hover:decoration-current"
+            >
+              View maintenance health <ArrowRight size={14} />
+            </button>
+          </Land>
+
+          {/* Right 8-col Glass Revenue Chart with Travelling Lens */}
+          <Land
+            i={2}
+            className="cb-pane col-span-12 p-5 max-sm:p-4 lg:col-span-8"
+            label="Revenue"
+          >
+            <MonthlyRevenueLensChart
+              dataCur={revCur}
+              dataPrev={revPrev}
+              bookingsByMonth={bookingsByMonth}
+            />
+          </Land>
+
+          {/* Bottom Left 7-col Glass Heatmap */}
+          <Land
+            i={3}
+            className="cb-pane col-span-12 p-5 max-sm:p-4 lg:col-span-7"
+            label="Field demand by time"
+          >
+            <FieldDemandHeatmap matrix={demandMatrix} />
+          </Land>
+
+          {/* Bottom Right 5-col Glass Equipment Donut */}
+          <Land
+            i={4}
+            className="cb-pane col-span-12 p-5 max-sm:p-4 lg:col-span-5"
+            label="Equipment status"
+          >
+            <StatusDonut
+              title="Equipment status"
+              total={totalScoped}
+              parts={[
+                { label: 'Available', value: availableCount },
+                { label: 'In Use', value: rentedCount },
+                { label: 'In Maintenance', value: maintCount },
+              ]}
+            />
+          </Land>
+
+          {/* Compact Quick-Access Strip for All 17 Real Modules */}
+          <Land
+            i={5}
+            className="cb-pane col-span-12 p-4 sm:p-5"
+            label="All modules"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-[14px] font-semibold">All 17 Business Modules</h2>
+              <span className="cb-faint text-[11.5px]">Live PostgreSQL CRUD</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {MODULE_LINKS.map((item) => {
+                const Icon = item.icon
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="cb-btn h-8 px-3 text-[12px]"
+                  >
+                    <Icon size={13} />
+                    {item.label}
+                  </Link>
+                )
+              })}
+            </div>
+          </Land>
         </div>
-      </section>
-
-      {/* SECTION 2 & 4 — Booking Funnel + Season Performance */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="glass-card rounded-2xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-white">2. Booking Funnel</h2>
-            <Link href="/bookings" className="text-xs text-emerald-400 hover:underline">Manage →</Link>
-          </div>
-          <div className="grid grid-cols-3 gap-3 text-center">
-            <div className="rounded-xl bg-white/5 p-3">
-              <p className="text-lg font-bold text-cyan-300">{loading ? '—' : funnel?.newEnquiries ?? 0}</p>
-              <p className="text-[10px] text-slate-400">New Enquiries</p>
-            </div>
-            <div className="rounded-xl bg-white/5 p-3">
-              <p className="text-lg font-bold text-amber-300">{loading ? '—' : funnel?.pending ?? 0}</p>
-              <p className="text-[10px] text-slate-400">Waitlisted / Pending</p>
-            </div>
-            <div className="rounded-xl bg-white/5 p-3">
-              <p className="text-lg font-bold text-emerald-400">{loading ? '—' : funnel?.confirmed ?? 0}</p>
-              <p className="text-[10px] text-slate-400">Confirmed</p>
-            </div>
-            <div className="rounded-xl bg-white/5 p-3">
-              <p className="text-lg font-bold text-white">{loading ? '—' : funnel?.ongoing ?? 0}</p>
-              <p className="text-[10px] text-slate-400">Ongoing</p>
-            </div>
-            <div className="rounded-xl bg-white/5 p-3">
-              <p className="text-lg font-bold text-emerald-300">{loading ? '—' : funnel?.completed ?? 0}</p>
-              <p className="text-[10px] text-slate-400">Completed</p>
-            </div>
-            <div className="rounded-xl bg-white/5 p-3">
-              <p className="text-lg font-bold text-rose-300">{loading ? '—' : funnel?.cancelled ?? 0}</p>
-              <p className="text-[10px] text-slate-400">Cancelled</p>
-            </div>
-          </div>
-        </section>
-
-        <section className="glass-card rounded-2xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-white">
-              4. Season Performance ({season === 'all' ? 'All' : season.toUpperCase()})
-            </h2>
-            <Link href="/reports" className="text-xs text-emerald-400 hover:underline">Reports →</Link>
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            <StatCard label="Bookings" value={loading ? '—' : data?.seasonPerformance.bookings ?? 0} accent="cyan" />
-            <StatCard label="Revenue" value={loading ? '—' : formatINR(data?.seasonPerformance.revenue ?? 0)} accent="emerald" />
-            <StatCard label="Jobs Done" value={loading ? '—' : data?.seasonPerformance.completedJobs ?? 0} accent="amber" />
-          </div>
-          <p className="text-[11px] text-slate-400">
-            Soybean window: Jun–Oct • Wheat window: Nov–Mar. Rates configurable in DB (`service_rates`).
-          </p>
-        </section>
-      </div>
-
-      {/* SECTION 3 — Machine Profitability */}
-      <section className="glass-card rounded-2xl p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-white">3. Machine Profitability (Actual Revenue − Diesel − Maintenance)</h2>
-          <Link href="/fuel" className="text-xs text-emerald-400 hover:underline">Log Fuel →</Link>
-        </div>
-        {(data?.machineProfitability.length ?? 0) === 0 ? (
-          <div className="py-10 text-center text-xs text-slate-400">
-            No equipment records found.{' '}
-            <Link href="/equipment" className="inline-flex items-center gap-1 text-emerald-400 underline">
-              <Plus className="h-3 w-3" /> Add Equipment
-            </Link>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <div className="h-56 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data?.machineProfitability || []}>
-                  <XAxis dataKey="name" stroke="#64748b" fontSize={11} />
-                  <YAxis stroke="#64748b" fontSize={11} />
-                  <Tooltip contentStyle={{ backgroundColor: '#0f172a', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '10px' }} />
-                  <Bar dataKey="revenue" fill="#10b981" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="dieselCost" fill="#f59e0b" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="maintCost" fill="#f43f5e" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-white/10 text-slate-400">
-                    <th className="pb-2">Machine</th>
-                    <th className="pb-2">Revenue</th>
-                    <th className="pb-2">Diesel</th>
-                    <th className="pb-2">Maint.</th>
-                    <th className="pb-2">Net</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  {data?.machineProfitability.map((m) => (
-                    <tr key={m.id}>
-                      <td className="py-2.5 text-white font-medium">{m.name}</td>
-                      <td className="py-2.5 text-emerald-300">{formatINR(m.revenue)}</td>
-                      <td className="py-2.5 text-amber-300">{formatINR(m.dieselCost)}</td>
-                      <td className="py-2.5 text-rose-300">{formatINR(m.maintCost)}</td>
-                      <td className="py-2.5 font-semibold text-white">{formatINR(m.netProfit)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* SECTION 5 — Collections & Farmer Dues */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            5. Collections & Farmer Dues (GST-Free Default)
-          </h2>
-          <Link href="/payments" className="text-xs text-emerald-400 hover:underline">Open Ledger →</Link>
-        </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard label="Total Billed" value={loading ? '—' : formatINR(col?.totalBilled ?? 0)} accent="cyan" />
-          <StatCard label="Total Collected" value={loading ? '—' : formatINR(col?.totalCollected ?? 0)} subtext={`Cash: ${formatINR(col?.cashCollected ?? 0)} • UPI: ${formatINR(col?.upiCollected ?? 0)}`} accent="emerald" />
-          <StatCard label="Outstanding Dues" value={loading ? '—' : formatINR(col?.outstanding ?? 0)} subtext={`${col?.unpaidInvoices ?? 0} pending invoices`} accent="amber" />
-          <StatCard label="Maintenance & Repair" value={loading ? '—' : formatINR((maint?.totalRepairCost ?? 0) + (maint?.totalServiceCost ?? 0))} subtext={`${maint?.openBreakdowns ?? 0} open tickets`} accent="rose" />
-        </div>
-      </section>
-
-      {/* SECTION 6, 7 & 8 — Operator Productivity & Subsidy Tracking */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <section className="glass-card rounded-2xl p-5 lg:col-span-2 overflow-x-auto">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-white">6. Operator Productivity</h2>
-            <Link href="/payouts" className="text-xs text-emerald-400 hover:underline">Payouts →</Link>
-          </div>
-          {(data?.operatorProductivity.length ?? 0) === 0 ? (
-            <p className="py-8 text-center text-xs text-slate-400">No operators recorded yet.</p>
-          ) : (
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-white/10 text-slate-400">
-                  <th className="pb-2">Operator</th>
-                  <th className="pb-2">Jobs</th>
-                  <th className="pb-2">Hours</th>
-                  <th className="pb-2">Acres</th>
-                  <th className="pb-2">Payout Due</th>
-                  <th className="pb-2">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {data?.operatorProductivity.map((op) => (
-                  <tr key={op.id}>
-                    <td className="py-2.5 text-white font-medium">{op.name}</td>
-                    <td className="py-2.5 text-slate-300">{op.completedJobs}</td>
-                    <td className="py-2.5 text-slate-300">{op.workingHours}</td>
-                    <td className="py-2.5 text-slate-300">{op.areaCovered}</td>
-                    <td className="py-2.5 text-amber-300">{formatINR(op.payoutDue)}</td>
-                    <td className="py-2.5"><StatusBadge status={op.status} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
-
-        <section className="glass-card rounded-2xl p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-white">8. Harvester Subsidy (40% Est.)</h2>
-            <Link href="/subsidy" className="text-xs text-emerald-400 hover:underline">View →</Link>
-          </div>
-          <div className="space-y-2.5 text-xs">
-            <div className="flex justify-between rounded-xl bg-white/5 p-3">
-              <span className="text-slate-400">Applications</span>
-              <span className="font-semibold text-white">{loading ? '—' : sub?.applications ?? 0}</span>
-            </div>
-            <div className="flex justify-between rounded-xl bg-white/5 p-3">
-              <span className="text-slate-400">Indicative Eligible</span>
-              <span className="font-semibold text-cyan-300">{loading ? '—' : formatINR(sub?.estimatedAmount ?? 0)}</span>
-            </div>
-            <div className="flex justify-between rounded-xl bg-white/5 p-3">
-              <span className="text-slate-400">Approved</span>
-              <span className="font-semibold text-amber-300">{loading ? '—' : formatINR(sub?.approvedAmount ?? 0)}</span>
-            </div>
-            <div className="flex justify-between rounded-xl bg-white/5 p-3">
-              <span className="text-slate-400">Received</span>
-              <span className="font-semibold text-emerald-400">{loading ? '—' : formatINR(sub?.receivedAmount ?? 0)}</span>
-            </div>
-          </div>
-          <p className="text-[10px] text-slate-500">
-            40% figure is a configurable estimate only — not guaranteed government approval.
-          </p>
-        </section>
-      </div>
+      )}
     </div>
   )
 }

@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   const today = new Date().toISOString().slice(0, 10)
 
   try {
-    const [eqR, opR, bR, jR, fR, mR, brR, invR, payR, inqR, subR, payoutR] = await Promise.all([
+    const [eqR, opR, bR, jR, fR, mR, brR, invR, payR, inqR, subR, payoutR, farmCountR, toolCountR] = await Promise.all([
       query<{ id: string; name: string; category: string; status: string }>('SELECT id, name, category, status FROM equipment WHERE is_archived = FALSE'),
       query<{ id: string; full_name: string; status: string }>('SELECT id, full_name, status FROM operators WHERE is_archived = FALSE'),
       query<{ id: string; equipment_id: string; status: string; total_amount: string; start_datetime: string }>('SELECT id, equipment_id, status, total_amount, start_datetime FROM bookings'),
@@ -18,11 +18,13 @@ export async function GET(request: Request) {
       query<{ equipment_id: string; total_cost: string }>('SELECT equipment_id, total_cost FROM fuel_entries WHERE is_archived = FALSE'),
       query<{ equipment_id: string; total_cost: string }>('SELECT equipment_id, total_cost FROM maintenance_records'),
       query<{ id: string; severity: string; repair_status: string; repair_cost: string }>('SELECT id, severity, repair_status, repair_cost FROM breakdown_reports'),
-      query<{ total_amount: string; balance_amount: string }>("SELECT total_amount, balance_amount FROM invoices WHERE status <> 'void'"),
+      query<{ total_amount: string; balance_amount: string; created_at: string }>("SELECT total_amount, balance_amount, created_at FROM invoices WHERE status <> 'void'"),
       query<{ amount: string; payment_method: string }>('SELECT amount, payment_method FROM payments WHERE is_reversed = FALSE'),
       query<{ status: string }>('SELECT status FROM enquiries'),
       query<{ eligible_amount: string; subsidy_percentage: string; estimated_subsidy_amount: string; approved_amount: string; received_amount: string }>('SELECT eligible_amount, subsidy_percentage, estimated_subsidy_amount, approved_amount, received_amount FROM subsidy_applications'),
       query<{ operator_id: string; balance_amount: string }>('SELECT operator_id, balance_amount FROM operator_payouts'),
+      query<{ count: string }>('SELECT COUNT(*)::text AS count FROM farmers WHERE is_archived = FALSE'),
+      query<{ count: string }>("SELECT COUNT(*)::text AS count FROM small_tools WHERE status = 'active'"),
     ])
 
     const equipment = eqR.rows
@@ -46,7 +48,53 @@ export async function GET(request: Request) {
       return true
     })
 
+    const currentYear = new Date().getFullYear()
+    const prevYear = currentYear - 1
+    const monthlyRevenueCur = Array(12).fill(0) as number[]
+    const monthlyRevenuePrev = Array(12).fill(0) as number[]
+    const monthlyBookings = Array(12).fill(0) as number[]
+    const demandMatrix: number[][] = [
+      [0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0],
+    ]
+
+    for (const b of bookings) {
+      const dt = new Date(b.start_datetime)
+      if (Number.isNaN(dt.getTime())) continue
+      const m = dt.getMonth()
+      const y = dt.getFullYear()
+      const isCancelled = ['cancelled', 'rejected'].includes(b.status)
+      if (!isCancelled) {
+        if (y === currentYear) {
+          monthlyRevenueCur[m] += Number(b.total_amount || 0)
+        } else if (y === prevYear) {
+          monthlyRevenuePrev[m] += Number(b.total_amount || 0)
+        }
+        monthlyBookings[m] += 1
+        // 4 time bands x 7 weekdays (Mon=0..Sun=6)
+        const dow = (dt.getDay() + 6) % 7
+        const hr = dt.getHours()
+        const band = hr < 9 ? 0 : hr < 13 ? 1 : hr < 17 ? 2 : 3
+        demandMatrix[band][dow] += 1
+      }
+    }
+
+    const totalEquipment = equipment.length
+    const rentedCount = equipment.filter((e) => e.status === 'rented').length
+    const totalFarmers = Number(farmCountR.rows[0]?.count || 0)
+    const smallToolsCount = Number(toolCountR.rows[0]?.count || 0)
+
     return NextResponse.json({
+      totalFarmers,
+      totalEquipment,
+      smallToolsCount,
+      fleetUtilizationPct: totalEquipment > 0 ? Math.round((rentedCount / totalEquipment) * 100) : 0,
+      monthlyRevenueCur,
+      monthlyRevenuePrev,
+      monthlyBookings,
+      demandMatrix,
       operations: {
         jobsToday: jobs.filter((j) => j.job_date === today).length,
         pendingAllocations: bookings.filter((b) => b.status === 'pending').length,

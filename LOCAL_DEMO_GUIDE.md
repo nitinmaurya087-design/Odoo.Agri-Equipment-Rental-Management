@@ -82,7 +82,7 @@ Re-running `npm run local:seed` is safe and will not duplicate records.
 
 ## 5. All 17 Business Modules (+ Map & Demo)
 
-Once signed in, operate every module against real local PostgreSQL data:
+Once signed in, operate every module against real local PostgreSQL data inside the Corbel sage/cream/obsidian UI (accessible via the top `PillNavTabs`, the `Modules (17)` button, the floating pill dock, or the bottom links strip on `/dashboard`):
 
 1. Farmers (`/farmers`)
 2. Villages & Fields (`/villages`)

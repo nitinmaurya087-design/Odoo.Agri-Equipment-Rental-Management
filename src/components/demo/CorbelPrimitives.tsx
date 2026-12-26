@@ -817,7 +817,7 @@ export function MonthlyRevenueLensChart({
     <>
       <header className="mb-3.5 flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1">
         <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
-          Revenue <InfoDot text="Monthly rental revenue (₹, sample series). Hover or click any month to inspect." />
+          Revenue <InfoDot text="Monthly rental revenue (₹). Hover or click any month to inspect." />
         </h2>
         <span className="cb-faint text-[12.5px] max-sm:order-3 max-sm:w-full">
           {inr(total)} in {year === 'cur' ? '2026' : '2025'} (GST-free)
@@ -978,7 +978,7 @@ export function FieldDemandHeatmap({ matrix }: { matrix: number[][] }) {
     <div ref={cardRef} className="relative">
       <header className="mb-3.5 flex min-h-8 items-center gap-2.5">
         <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
-          Field demand by time <InfoDot text="Peak equipment booking windows across the week (sample schedule)." />
+          Field demand by time <InfoDot text="Peak equipment booking windows across the week." />
         </h2>
         <div className="cb-faint ml-auto flex items-center gap-1 text-[10.5px]" aria-hidden="true">
           <span>Low</span>
@@ -1071,7 +1071,7 @@ export function StatusDonut({
     <>
       <header className="mb-3.5 flex min-h-8 items-center">
         <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
-          {title} <InfoDot text="Live distribution from the current demo fleet records." />
+          {title} <InfoDot text="Live distribution from current fleet records." />
         </h2>
       </header>
       <div className="grid grid-cols-[minmax(0,1fr)_160px] items-center gap-4 max-sm:grid-cols-1">
