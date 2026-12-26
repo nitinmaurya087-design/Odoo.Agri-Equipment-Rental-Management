@@ -35,7 +35,11 @@ function getR2Client(): S3Client {
 }
 
 export function sanitizeStorageKey(area: StorageArea, path: string): string {
-  const clean = path.replace(/^\/+/, '').replace(/\.\./g, '')
+  const clean = path
+    .replace(/\\/g, '/')
+    .replace(/\.\./g, '')
+    .replace(/\/+/g, '/')
+    .replace(/^\/+|\/+$/g, '')
   return `${area}/${clean}`
 }
 
