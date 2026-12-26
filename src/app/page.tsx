@@ -22,8 +22,20 @@ import {
   Layers,
   Tractor,
   CalendarCheck,
+  Play,
 } from 'lucide-react'
 import { ParallaxHero } from '@/components/ui/parallax-scrolling'
+import { ZoomParallax } from '@/components/ui/zoom-parallax'
+
+const ZOOM_IMAGES = [
+  { src: '/images/hero-tractor.jpg', alt: 'Heavy-duty tractor working in golden-hour Indian farmland' },
+  { src: '/images/rotavator.jpg', alt: 'Precision rotavator preparing agricultural soil' },
+  { src: 'https://images.unsplash.com/photo-1500937386664-56d1dfef3854?auto=format&fit=crop&w=1200&q=80', alt: 'Golden wheat field ready for combine harvesting' },
+  { src: 'https://images.unsplash.com/photo-1592982537447-7440770cbfc9?auto=format&fit=crop&w=1200&q=80', alt: 'Green crop rows stretching across farmland' },
+  { src: 'https://images.unsplash.com/photo-1625246333195-78d9c38ad449?auto=format&fit=crop&w=1200&q=80', alt: 'Aerial view of structured agricultural fields' },
+  { src: 'https://images.unsplash.com/photo-1560493676-04071c5f467b?auto=format&fit=crop&w=1200&q=80', alt: 'Tractor ploughing fertile soil' },
+  { src: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=80', alt: 'Sunrise over expansive farmland' },
+]
 
 const MACHINERY = [
   {
@@ -167,6 +179,71 @@ export default function HomePage() {
 
       {/* First 2 Pages: Parallax Hero + Krishi Fleet Tractor Logo Reveal */}
       <ParallaxHero />
+
+      {/* Page 3: Zoom Parallax Fleet Showcase */}
+      <ZoomParallax images={ZOOM_IMAGES} />
+
+      {/* Page 4: Product Demo Video Section */}
+      <section id="demo-video" className="border-y border-white/[0.07] bg-[#060a14] py-24">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-2xl text-center">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-400">
+              Guided Walkthrough
+            </p>
+            <h2 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-5xl">
+              See How Krishi Fleet OS Works
+            </h2>
+            <p className="mt-4 text-sm text-slate-400 sm:text-base">
+              Watch how farmers, bookings, operators, maintenance, GST-free invoices, and dues
+              connect inside one simple platform.
+            </p>
+          </div>
+
+          <div className="glass-panel relative mt-12 overflow-hidden rounded-3xl p-2">
+            <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-[#05080f]">
+              <Image
+                src="/images/hero-tractor.jpg"
+                alt="Krishi Fleet OS product demo video preview"
+                fill
+                className="object-cover opacity-45"
+                sizes="(max-width: 1024px) 100vw, 1024px"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#05080f] via-[#05080f]/45 to-transparent" />
+              <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+                <Link
+                  href="/demo"
+                  className="group flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-teal-500 text-slate-950 shadow-[0_0_60px_rgba(16,185,129,0.5)] transition hover:scale-105"
+                  aria-label="Open interactive live demo"
+                >
+                  <Play className="ml-1 h-8 w-8 fill-slate-950" />
+                </Link>
+                <p className="mt-5 text-lg font-semibold text-white">
+                  Interactive Demo Walkthrough Available Now
+                </p>
+                <p className="mt-2 max-w-md text-xs text-slate-300">
+                  Launch the live interactive dashboard immediately to test bookings, billing,
+                  maintenance, and reports. Ready to embed your recorded walkthrough video here
+                  anytime.
+                </p>
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                  <Link
+                    href="/demo"
+                    className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition"
+                  >
+                    Launch Interactive Demo <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                  <a
+                    href="#how-it-works"
+                    className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-5 py-2.5 text-xs font-medium text-white hover:bg-white/[0.1] transition"
+                  >
+                    Explore Workflow
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* Machinery Showcase */}
       <section id="machinery" className="py-20 bg-grid border-b border-white/[0.06]">
