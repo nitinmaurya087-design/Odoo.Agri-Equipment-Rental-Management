@@ -1,0 +1,19 @@
+# Local reproducible dev & integration-testing stack for KrishiFleet OS.
+# IMPORTANT: This local Postgres service is ONLY for local development/testing.
+# Production MUST always connect to Neon PostgreSQL (lively-union-91859306).
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      BETTER_AUTH_URL: http://localhost:3000
+    restart: unless-stopped
