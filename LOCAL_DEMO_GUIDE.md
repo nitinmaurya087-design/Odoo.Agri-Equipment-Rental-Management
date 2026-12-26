@@ -29,7 +29,7 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 ## 2. One-Command Database Setup & Start
 
 ```bash
-# Start PostgreSQL container, apply migrations 001–004, and seed Lucknow–Barabanki demo data
+# Start PostgreSQL container, apply migrations 001–005, and seed Lucknow–Barabanki demo data
 npm run local:setup
 
 # Start the development server on http://127.0.0.1:3000
@@ -51,7 +51,7 @@ npx next start -H 127.0.0.1 -p 3000
 | Script | What it does |
 | --- | --- |
 | `npm run local:db` | Starts `krishifleet-local-pg` (`postgres:16-alpine` on `127.0.0.1:5433`) |
-| `npm run local:migrate` | Applies `db/migrations/001`–`004` safely (refuses non-local hosts; tracked in `_local_migrations`) |
+| `npm run local:migrate` | Applies `db/migrations/001`–`005` safely (refuses non-local hosts; tracked in `_local_migrations`) |
 | `npm run local:seed` | Seeds idempotent Lucknow–Barabanki sample data (refuses non-local hosts) |
 | `npm run local:setup` | Runs `local:db`, `local:migrate`, and `local:seed` in order |
 | `npm run local:dev` | Runs `next dev -H 127.0.0.1 -p 3000` |

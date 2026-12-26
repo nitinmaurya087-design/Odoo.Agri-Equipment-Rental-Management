@@ -52,10 +52,11 @@ export async function POST(request: Request) {
   const d = parsed.data
   const initialStatus = d.operator_id && d.status === 'scheduled' ? 'assigned' : d.status
   const { rows } = await query(
-    `INSERT INTO jobs (job_code, farmer_id, equipment_id, operator_id, job_date, work_type, area_covered, operating_hours, charges, status)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+    `INSERT INTO jobs (job_code, booking_id, farmer_id, equipment_id, operator_id, job_date, work_type, area_covered, operating_hours, charges, status)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
     [
       generateCode('JOB'),
+      d.booking_id || null,
       d.farmer_id,
       d.equipment_id,
       d.operator_id || null,
@@ -100,9 +101,13 @@ export async function PATCH(request: Request) {
            operator_id = COALESCE($3, operator_id),
            operating_hours = COALESCE($4, operating_hours),
            area_covered = COALESCE($5, area_covered),
+           notes = COALESCE($6, notes),
+           started_at = CASE WHEN $2 = 'in_progress' THEN COALESCE(started_at, NOW()) ELSE started_at END,
+           completed_at = CASE WHEN $2 = 'completed' THEN COALESCE(completed_at, NOW()) ELSE completed_at END,
+           eligible_for_invoice = CASE WHEN $2 = 'completed' THEN TRUE ELSE eligible_for_invoice END,
            updated_at = NOW()
        WHERE id = $1 RETURNING *`,
-      [d.id, d.status, d.operator_id ?? null, d.operating_hours ?? null, d.area_covered ?? null]
+      [d.id, d.status, d.operator_id ?? null, d.operating_hours ?? null, d.area_covered ?? null, d.notes ?? null]
     )
     return { status: 200 as const, data: updated.rows[0] }
   })
