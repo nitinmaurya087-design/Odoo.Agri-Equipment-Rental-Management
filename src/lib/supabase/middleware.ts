@@ -19,6 +19,7 @@ const PROTECTED_PREFIXES = [
   '/subsidy',
   '/reports',
   '/notifications',
+  '/settings',
 ]
 
 export async function updateSession(request: NextRequest) {

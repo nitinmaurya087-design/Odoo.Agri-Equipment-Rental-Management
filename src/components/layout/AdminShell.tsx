@@ -21,6 +21,7 @@ import {
   Landmark,
   BarChart3,
   Bell,
+  Settings,
   Search,
   LogOut,
   Menu,
@@ -48,6 +49,7 @@ const NAV_ITEMS = [
   { label: 'Subsidy Tracking', href: '/subsidy', icon: Landmark },
   { label: 'Reports & Analytics', href: '/reports', icon: BarChart3 },
   { label: 'Notifications & Alerts', href: '/notifications', icon: Bell },
+  { label: 'Settings', href: '/settings', icon: Settings },
 ]
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
