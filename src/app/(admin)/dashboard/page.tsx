@@ -3,350 +3,390 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
-  Users,
-  CalendarCheck,
   Tractor,
-  IndianRupee,
+  CalendarCheck,
+  HardHat,
   AlertTriangle,
-  CheckCircle2,
-  Clock,
-  Plus,
+  IndianRupee,
   Fuel,
   FileText,
+  Landmark,
+  Users,
+  Briefcase,
+  Wrench,
+  Plus,
 } from 'lucide-react'
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  PieChart,
-  Pie,
-  Cell,
-} from 'recharts'
-import { createClient } from '@/lib/supabase/client'
-import { formatINR, formatIndianDate } from '@/lib/utils'
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip } from 'recharts'
+import { formatINR } from '@/lib/utils'
 import { PageHeader, StatCard, StatusBadge } from '@/components/ui/DataUI'
-import { Tractor3DShowcase } from '@/components/three/Tractor3DShowcase'
 
-const COLORS = ['#10b981', '#06b6d4', '#f59e0b', '#f43f5e', '#8b5cf6']
+interface OverviewData {
+  operations: {
+    jobsToday: number
+    pendingAllocations: number
+    confirmedBookings: number
+    availableMachines: number
+    machinesInUse: number
+    machinesUnderRepair: number
+    availableOperators: number
+    delayedJobs: number
+    urgentBreakdowns: number
+  }
+  funnel: {
+    newEnquiries: number
+    totalEnquiries: number
+    confirmed: number
+    pending: number
+    ongoing: number
+    completed: number
+    cancelled: number
+  }
+  machineProfitability: Array<{
+    id: string
+    name: string
+    category: string
+    status: string
+    revenue: number
+    dieselCost: number
+    maintCost: number
+    netProfit: number
+    hours: number
+    acres: number
+  }>
+  seasonPerformance: {
+    season: string
+    bookings: number
+    revenue: number
+    completedJobs: number
+  }
+  collections: {
+    totalBilled: number
+    totalCollected: number
+    outstanding: number
+    cashCollected: number
+    upiCollected: number
+    unpaidInvoices: number
+  }
+  operatorProductivity: Array<{
+    id: string
+    name: string
+    status: string
+    completedJobs: number
+    workingHours: number
+    areaCovered: number
+    payoutDue: number
+  }>
+  maintenanceSummary: {
+    openBreakdowns: number
+    totalRepairCost: number
+    totalServiceCost: number
+    unavailableMachines: number
+  }
+  subsidySummary: {
+    applications: number
+    estimatedAmount: number
+    approvedAmount: number
+    receivedAmount: number
+  }
+}
+
+const QUICK_ACTIONS = [
+  { label: 'Register Farmer', href: '/farmers', icon: Users },
+  { label: 'Create Booking', href: '/bookings', icon: CalendarCheck },
+  { label: 'Allocate Fleet', href: '/scheduling', icon: Tractor },
+  { label: 'Schedule Job', href: '/jobs', icon: Briefcase },
+  { label: 'Record Fuel', href: '/fuel', icon: Fuel },
+  { label: 'Generate Invoice', href: '/invoices', icon: FileText },
+  { label: 'Record Payment', href: '/payments', icon: IndianRupee },
+  { label: 'Report Breakdown', href: '/maintenance', icon: AlertTriangle },
+  { label: 'Issue Small Tool', href: '/tools', icon: Wrench },
+  { label: 'Operator Payout', href: '/payouts', icon: HardHat },
+  { label: 'Subsidy Claim', href: '/subsidy', icon: Landmark },
+]
 
 export default function DashboardPage() {
+  const [season, setSeason] = useState<'all' | 'soybean' | 'wheat'>('all')
+  const [data, setData] = useState<OverviewData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [stats, setStats] = useState({
-    totalFarmers: 0,
-    activeBookings: 0,
-    pendingBookings: 0,
-    availableEquipment: 0,
-    rentedEquipment: 0,
-    completedJobs: 0,
-    totalRevenue: 0,
-    pendingPayments: 0,
-    maintenanceExpenses: 0,
-    breakdownAlerts: 0,
-  })
-  const [recentBookings, setRecentBookings] = useState<Array<{
-    id: string
-    booking_code: string
-    status: string
-    total_amount: number
-    start_datetime: string
-    farmer?: { full_name: string } | null
-    equipment?: { name: string } | null
-  }>>([])
-  const [categoryData, setCategoryData] = useState<{ name: string; value: number }[]>([])
-  const [revenueTrend, setRevenueTrend] = useState<{ month: string; revenue: number }[]>([])
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    async function loadDashboard() {
-      setLoading(true)
-      const supabase = createClient()
-
-      const [
-        farmersRes,
-        equipmentRes,
-        bookingsRes,
-        jobsRes,
-        maintenanceRes,
-        breakdownsRes,
-      ] = await Promise.all([
-        supabase.from('farmers').select('id', { count: 'exact', head: true }).eq('is_archived', false),
-        supabase.from('equipment').select('id, category, status').eq('is_archived', false),
-        supabase
-          .from('bookings')
-          .select('id, booking_code, status, total_amount, balance_amount, start_datetime, farmer:farmers(full_name), equipment:equipment(name)')
-          .order('created_at', { ascending: false })
-          .limit(50),
-        supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('status', 'completed'),
-        supabase.from('maintenance_records').select('total_cost'),
-        supabase.from('breakdown_reports').select('id', { count: 'exact', head: true }).neq('repair_status', 'resolved'),
-      ])
-
-      const equipmentList = equipmentRes.data || []
-      const bookingsList = (bookingsRes.data || []) as unknown as Array<{
-        id: string
-        booking_code: string
-        status: string
-        total_amount: number
-        balance_amount: number
-        start_datetime: string
-        farmer?: { full_name: string } | null
-        equipment?: { name: string } | null
-      }>
-
-      const availableEquipment = equipmentList.filter((e) => e.status === 'available').length
-      const rentedEquipment = equipmentList.filter((e) => e.status === 'rented').length
-      const activeBookings = bookingsList.filter((b) => ['approved', 'ongoing'].includes(b.status)).length
-      const pendingBookings = bookingsList.filter((b) => b.status === 'pending').length
-
-      const totalRevenue = bookingsList
-        .filter((b) => b.status !== 'cancelled' && b.status !== 'rejected')
-        .reduce((sum, b) => sum + Number(b.total_amount || 0), 0)
-
-      const pendingPayments = bookingsList
-        .filter((b) => b.status !== 'cancelled' && b.status !== 'rejected')
-        .reduce((sum, b) => sum + Number(b.balance_amount || 0), 0)
-
-      const maintenanceExpenses = (maintenanceRes.data || []).reduce(
-        (sum, m) => sum + Number(m.total_cost || 0),
-        0
-      )
-
-      // Category distribution
-      const catCounts: Record<string, number> = {}
-      equipmentList.forEach((e) => {
-        catCounts[e.category] = (catCounts[e.category] || 0) + 1
-      })
-      setCategoryData(
-        Object.entries(catCounts).map(([name, value]) => ({
-          name: name.replace(/_/g, ' '),
-          value,
-        }))
-      )
-
-      // Monthly revenue trend from bookings
-      const monthlyMap: Record<string, number> = {}
-      bookingsList.forEach((b) => {
-        const d = new Date(b.start_datetime)
-        if (!Number.isNaN(d.getTime())) {
-          const key = d.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' })
-          monthlyMap[key] = (monthlyMap[key] || 0) + Number(b.total_amount || 0)
-        }
-      })
-      setRevenueTrend(
-        Object.entries(monthlyMap).map(([month, revenue]) => ({ month, revenue }))
-      )
-
-      setStats({
-        totalFarmers: farmersRes.count || 0,
-        activeBookings,
-        pendingBookings,
-        availableEquipment,
-        rentedEquipment,
-        completedJobs: jobsRes.count || 0,
-        totalRevenue,
-        pendingPayments,
-        maintenanceExpenses,
-        breakdownAlerts: breakdownsRes.count || 0,
-      })
-
-      setRecentBookings(bookingsList.slice(0, 6))
+    let active = true
+    async function load() {
+      const res = await fetch(`/api/dashboard/overview?season=${season}`).catch(() => null)
+      if (!active) return
+      if (!res || !res.ok) {
+        setError('Unable to load live dashboard metrics. Verify Supabase configuration.')
+        setLoading(false)
+        return
+      }
+      const json = (await res.json()) as OverviewData
+      setData(json)
+      setError(null)
       setLoading(false)
     }
+    const t = setTimeout(() => { void load() }, 0)
+    return () => {
+      active = false
+      clearTimeout(t)
+    }
+  }, [season])
 
-    loadDashboard()
-  }, [])
+  const ops = data?.operations
+  const funnel = data?.funnel
+  const col = data?.collections
+  const maint = data?.maintenanceSummary
+  const sub = data?.subsidySummary
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Operations Dashboard"
-        description="Real-time overview of machinery rentals, field work, and financial performance"
+        title="Dharti Agri Rentals — Control Center"
+        description="Real-time operational metrics across all 17 KrishiFleet OS modules"
         actions={
-          <>
-            <Link
-              href="/bookings"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 px-3.5 py-2 text-xs font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 hover:brightness-110 transition"
-            >
-              <Plus className="h-3.5 w-3.5" /> New Booking
-            </Link>
-            <Link
-              href="/fuel"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 transition"
-            >
-              <Fuel className="h-3.5 w-3.5 text-cyan-400" /> Log Fuel
-            </Link>
-            <Link
-              href="/invoices"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 transition"
-            >
-              <FileText className="h-3.5 w-3.5 text-emerald-400" /> New Invoice
-            </Link>
-          </>
+          <div className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 p-1">
+            {(['all', 'soybean', 'wheat'] as const).map((s) => (
+              <button
+                key={s}
+                onClick={() => setSeason(s)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize transition ${
+                  season === s
+                    ? 'bg-emerald-500 text-slate-950'
+                    : 'text-slate-300 hover:bg-white/5'
+                }`}
+              >
+                {s === 'all' ? 'All Seasons' : `${s} Season`}
+              </button>
+            ))}
+          </div>
         }
       />
 
-      {/* KPI Grid */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Total Revenue"
-          value={loading ? '—' : formatINR(stats.totalRevenue)}
-          subtext={`Pending: ${formatINR(stats.pendingPayments)}`}
-          icon={<IndianRupee className="h-5 w-5" />}
-          accent="emerald"
-        />
-        <StatCard
-          label="Active Bookings"
-          value={loading ? '—' : stats.activeBookings}
-          subtext={`${stats.pendingBookings} pending approval`}
-          icon={<CalendarCheck className="h-5 w-5" />}
-          accent="cyan"
-        />
-        <StatCard
-          label="Fleet Availability"
-          value={loading ? '—' : `${stats.availableEquipment} Available`}
-          subtext={`${stats.rentedEquipment} currently rented`}
-          icon={<Tractor className="h-5 w-5" />}
-          accent="emerald"
-        />
-        <StatCard
-          label="Maintenance & Alerts"
-          value={loading ? '—' : `${stats.breakdownAlerts} Active`}
-          subtext={`Maint. spend: ${formatINR(stats.maintenanceExpenses)}`}
-          icon={<AlertTriangle className="h-5 w-5" />}
-          accent="rose"
-        />
+      {error && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200">
+          {error}
+        </div>
+      )}
+
+      {/* Quick Actions Bar */}
+      <div className="flex flex-wrap gap-2">
+        {QUICK_ACTIONS.map((qa) => {
+          const Icon = qa.icon
+          return (
+            <Link
+              key={qa.label}
+              href={qa.href}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-medium text-slate-200 hover:border-emerald-500/40 hover:text-emerald-300 transition"
+            >
+              <Icon className="h-3.5 w-3.5 text-emerald-400" />
+              {qa.label}
+            </Link>
+          )
+        })}
       </div>
 
-      {/* Secondary KPIs */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard
-          label="Registered Farmers"
-          value={loading ? '—' : stats.totalFarmers}
-          icon={<Users className="h-5 w-5" />}
-          accent="cyan"
-        />
-        <StatCard
-          label="Completed Field Jobs"
-          value={loading ? '—' : stats.completedJobs}
-          icon={<CheckCircle2 className="h-5 w-5" />}
-          accent="emerald"
-        />
-        <StatCard
-          label="Pending Approvals"
-          value={loading ? '—' : stats.pendingBookings}
-          icon={<Clock className="h-5 w-5" />}
-          accent="amber"
-        />
+      {/* SECTION 1 — Today's Operations */}
+      <section className="space-y-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          1. Today&apos;s Operations
+        </h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <Link href="/jobs"><StatCard label="Jobs Today" value={loading ? '—' : ops?.jobsToday ?? 0} accent="emerald" /></Link>
+          <Link href="/bookings"><StatCard label="Pending Alloc." value={loading ? '—' : ops?.pendingAllocations ?? 0} accent="amber" /></Link>
+          <Link href="/equipment"><StatCard label="Avail. Machines" value={loading ? '—' : ops?.availableMachines ?? 0} subtext={`${ops?.machinesInUse ?? 0} in use`} accent="cyan" /></Link>
+          <Link href="/operators"><StatCard label="Avail. Operators" value={loading ? '—' : ops?.availableOperators ?? 0} accent="emerald" /></Link>
+          <Link href="/maintenance"><StatCard label="Urgent Breakdowns" value={loading ? '—' : ops?.urgentBreakdowns ?? 0} subtext={`${ops?.machinesUnderRepair ?? 0} under repair`} accent="rose" /></Link>
+        </div>
+      </section>
+
+      {/* SECTION 2 & 4 — Booking Funnel + Season Performance */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section className="glass-card rounded-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-white">2. Booking Funnel</h2>
+            <Link href="/bookings" className="text-xs text-emerald-400 hover:underline">Manage →</Link>
+          </div>
+          <div className="grid grid-cols-3 gap-3 text-center">
+            <div className="rounded-xl bg-white/5 p-3">
+              <p className="text-lg font-bold text-cyan-300">{loading ? '—' : funnel?.newEnquiries ?? 0}</p>
+              <p className="text-[10px] text-slate-400">New Enquiries</p>
+            </div>
+            <div className="rounded-xl bg-white/5 p-3">
+              <p className="text-lg font-bold text-amber-300">{loading ? '—' : funnel?.pending ?? 0}</p>
+              <p className="text-[10px] text-slate-400">Waitlisted / Pending</p>
+            </div>
+            <div className="rounded-xl bg-white/5 p-3">
+              <p className="text-lg font-bold text-emerald-400">{loading ? '—' : funnel?.confirmed ?? 0}</p>
+              <p className="text-[10px] text-slate-400">Confirmed</p>
+            </div>
+            <div className="rounded-xl bg-white/5 p-3">
+              <p className="text-lg font-bold text-white">{loading ? '—' : funnel?.ongoing ?? 0}</p>
+              <p className="text-[10px] text-slate-400">Ongoing</p>
+            </div>
+            <div className="rounded-xl bg-white/5 p-3">
+              <p className="text-lg font-bold text-emerald-300">{loading ? '—' : funnel?.completed ?? 0}</p>
+              <p className="text-[10px] text-slate-400">Completed</p>
+            </div>
+            <div className="rounded-xl bg-white/5 p-3">
+              <p className="text-lg font-bold text-rose-300">{loading ? '—' : funnel?.cancelled ?? 0}</p>
+              <p className="text-[10px] text-slate-400">Cancelled</p>
+            </div>
+          </div>
+        </section>
+
+        <section className="glass-card rounded-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-white">
+              4. Season Performance ({season === 'all' ? 'All' : season.toUpperCase()})
+            </h2>
+            <Link href="/reports" className="text-xs text-emerald-400 hover:underline">Reports →</Link>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <StatCard label="Bookings" value={loading ? '—' : data?.seasonPerformance.bookings ?? 0} accent="cyan" />
+            <StatCard label="Revenue" value={loading ? '—' : formatINR(data?.seasonPerformance.revenue ?? 0)} accent="emerald" />
+            <StatCard label="Jobs Done" value={loading ? '—' : data?.seasonPerformance.completedJobs ?? 0} accent="amber" />
+          </div>
+          <p className="text-[11px] text-slate-400">
+            Soybean window: Jun–Oct • Wheat window: Nov–Mar. Rates configurable in DB (`service_rates`).
+          </p>
+        </section>
       </div>
 
-      {/* Charts + 3D Showcase */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="glass-card rounded-2xl p-5 lg:col-span-2">
-          <h2 className="text-sm font-semibold text-white mb-4">Revenue Trend (₹)</h2>
-          <div className="h-64 w-full">
-            {revenueTrend.length > 0 ? (
+      {/* SECTION 3 — Machine Profitability */}
+      <section className="glass-card rounded-2xl p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-white">3. Machine Profitability (Actual Revenue − Diesel − Maintenance)</h2>
+          <Link href="/fuel" className="text-xs text-emerald-400 hover:underline">Log Fuel →</Link>
+        </div>
+        {(data?.machineProfitability.length ?? 0) === 0 ? (
+          <div className="py-10 text-center text-xs text-slate-400">
+            No equipment records found.{' '}
+            <Link href="/equipment" className="inline-flex items-center gap-1 text-emerald-400 underline">
+              <Plus className="h-3 w-3" /> Add Equipment
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="h-56 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={revenueTrend}>
-                  <defs>
-                    <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <XAxis dataKey="month" stroke="#64748b" fontSize={12} />
-                  <YAxis stroke="#64748b" fontSize={12} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#0f172a',
-                      border: '1px solid rgba(255,255,255,0.1)',
-                      borderRadius: '12px',
-                    }}
-                  />
-                  <Area type="monotone" dataKey="revenue" stroke="#10b981" fill="url(#revGrad)" strokeWidth={2} />
-                </AreaChart>
+                <BarChart data={data?.machineProfitability || []}>
+                  <XAxis dataKey="name" stroke="#64748b" fontSize={11} />
+                  <YAxis stroke="#64748b" fontSize={11} />
+                  <Tooltip contentStyle={{ backgroundColor: '#0f172a', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '10px' }} />
+                  <Bar dataKey="revenue" fill="#10b981" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="dieselCost" fill="#f59e0b" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="maintCost" fill="#f43f5e" radius={[6, 6, 0, 0]} />
+                </BarChart>
               </ResponsiveContainer>
-            ) : (
-              <div className="flex h-full items-center justify-center text-xs text-slate-400">
-                No booking revenue data recorded yet.
-              </div>
-            )}
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-white/10 text-slate-400">
+                    <th className="pb-2">Machine</th>
+                    <th className="pb-2">Revenue</th>
+                    <th className="pb-2">Diesel</th>
+                    <th className="pb-2">Maint.</th>
+                    <th className="pb-2">Net</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {data?.machineProfitability.map((m) => (
+                    <tr key={m.id}>
+                      <td className="py-2.5 text-white font-medium">{m.name}</td>
+                      <td className="py-2.5 text-emerald-300">{formatINR(m.revenue)}</td>
+                      <td className="py-2.5 text-amber-300">{formatINR(m.dieselCost)}</td>
+                      <td className="py-2.5 text-rose-300">{formatINR(m.maintCost)}</td>
+                      <td className="py-2.5 font-semibold text-white">{formatINR(m.netProfit)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
+        )}
+      </section>
 
-        <div className="glass-card rounded-2xl p-5 flex flex-col justify-between">
-          <div>
-            <h2 className="text-sm font-semibold text-white">3D Fleet Showcase</h2>
-            <p className="text-xs text-slate-400">Interactive machinery preview</p>
-          </div>
-          <Tractor3DShowcase className="h-56 w-full" />
+      {/* SECTION 5 — Collections & Farmer Dues */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            5. Collections & Farmer Dues (GST-Free Default)
+          </h2>
+          <Link href="/payments" className="text-xs text-emerald-400 hover:underline">Open Ledger →</Link>
         </div>
-      </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard label="Total Billed" value={loading ? '—' : formatINR(col?.totalBilled ?? 0)} accent="cyan" />
+          <StatCard label="Total Collected" value={loading ? '—' : formatINR(col?.totalCollected ?? 0)} subtext={`Cash: ${formatINR(col?.cashCollected ?? 0)} • UPI: ${formatINR(col?.upiCollected ?? 0)}`} accent="emerald" />
+          <StatCard label="Outstanding Dues" value={loading ? '—' : formatINR(col?.outstanding ?? 0)} subtext={`${col?.unpaidInvoices ?? 0} pending invoices`} accent="amber" />
+          <StatCard label="Maintenance & Repair" value={loading ? '—' : formatINR((maint?.totalRepairCost ?? 0) + (maint?.totalServiceCost ?? 0))} subtext={`${maint?.openBreakdowns ?? 0} open tickets`} accent="rose" />
+        </div>
+      </section>
 
-      {/* Recent Bookings + Category Distribution */}
+      {/* SECTION 6, 7 & 8 — Operator Productivity & Subsidy Tracking */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="glass-card rounded-2xl p-5 lg:col-span-2 overflow-x-auto">
-          <h2 className="text-sm font-semibold text-white mb-4">Recent Bookings</h2>
-          {recentBookings.length === 0 ? (
-            <p className="text-xs text-slate-400 py-8 text-center">No bookings found.</p>
+        <section className="glass-card rounded-2xl p-5 lg:col-span-2 overflow-x-auto">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-sm font-semibold text-white">6. Operator Productivity</h2>
+            <Link href="/payouts" className="text-xs text-emerald-400 hover:underline">Payouts →</Link>
+          </div>
+          {(data?.operatorProductivity.length ?? 0) === 0 ? (
+            <p className="py-8 text-center text-xs text-slate-400">No operators recorded yet.</p>
           ) : (
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-white/10 text-slate-400">
-                  <th className="pb-2.5 font-medium">Code</th>
-                  <th className="pb-2.5 font-medium">Farmer</th>
-                  <th className="pb-2.5 font-medium">Equipment</th>
-                  <th className="pb-2.5 font-medium">Date</th>
-                  <th className="pb-2.5 font-medium">Amount</th>
-                  <th className="pb-2.5 font-medium">Status</th>
+                  <th className="pb-2">Operator</th>
+                  <th className="pb-2">Jobs</th>
+                  <th className="pb-2">Hours</th>
+                  <th className="pb-2">Acres</th>
+                  <th className="pb-2">Payout Due</th>
+                  <th className="pb-2">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
-                {recentBookings.map((b) => (
-                  <tr key={b.id} className="hover:bg-white/5">
-                    <td className="py-3 font-mono text-emerald-300">{b.booking_code}</td>
-                    <td className="py-3 text-slate-200">{b.farmer?.full_name || '—'}</td>
-                    <td className="py-3 text-slate-300">{b.equipment?.name || '—'}</td>
-                    <td className="py-3 text-slate-400">{formatIndianDate(b.start_datetime)}</td>
-                    <td className="py-3 font-medium text-white">{formatINR(b.total_amount)}</td>
-                    <td className="py-3">
-                      <StatusBadge status={b.status} />
-                    </td>
+                {data?.operatorProductivity.map((op) => (
+                  <tr key={op.id}>
+                    <td className="py-2.5 text-white font-medium">{op.name}</td>
+                    <td className="py-2.5 text-slate-300">{op.completedJobs}</td>
+                    <td className="py-2.5 text-slate-300">{op.workingHours}</td>
+                    <td className="py-2.5 text-slate-300">{op.areaCovered}</td>
+                    <td className="py-2.5 text-amber-300">{formatINR(op.payoutDue)}</td>
+                    <td className="py-2.5"><StatusBadge status={op.status} /></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           )}
-        </div>
+        </section>
 
-        <div className="glass-card rounded-2xl p-5">
-          <h2 className="text-sm font-semibold text-white mb-4">Equipment Categories</h2>
-          <div className="h-56 w-full">
-            {categoryData.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={categoryData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={75}>
-                    {categoryData.map((_, idx) => (
-                      <Cell key={idx} fill={COLORS[idx % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#0f172a',
-                      border: '1px solid rgba(255,255,255,0.1)',
-                      borderRadius: '12px',
-                    }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="flex h-full items-center justify-center text-xs text-slate-400">
-                Add equipment to view distribution.
-              </div>
-            )}
+        <section className="glass-card rounded-2xl p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-white">8. Harvester Subsidy (40% Est.)</h2>
+            <Link href="/subsidy" className="text-xs text-emerald-400 hover:underline">View →</Link>
           </div>
-        </div>
+          <div className="space-y-2.5 text-xs">
+            <div className="flex justify-between rounded-xl bg-white/5 p-3">
+              <span className="text-slate-400">Applications</span>
+              <span className="font-semibold text-white">{loading ? '—' : sub?.applications ?? 0}</span>
+            </div>
+            <div className="flex justify-between rounded-xl bg-white/5 p-3">
+              <span className="text-slate-400">Indicative Eligible</span>
+              <span className="font-semibold text-cyan-300">{loading ? '—' : formatINR(sub?.estimatedAmount ?? 0)}</span>
+            </div>
+            <div className="flex justify-between rounded-xl bg-white/5 p-3">
+              <span className="text-slate-400">Approved</span>
+              <span className="font-semibold text-amber-300">{loading ? '—' : formatINR(sub?.approvedAmount ?? 0)}</span>
+            </div>
+            <div className="flex justify-between rounded-xl bg-white/5 p-3">
+              <span className="text-slate-400">Received</span>
+              <span className="font-semibold text-emerald-400">{loading ? '—' : formatINR(sub?.receivedAmount ?? 0)}</span>
+            </div>
+          </div>
+          <p className="text-[10px] text-slate-500">
+            40% figure is a configurable estimate only — not guaranteed government approval.
+          </p>
+        </section>
       </div>
     </div>
   )

@@ -21,7 +21,6 @@ import {
   Landmark,
   BarChart3,
   Bell,
-  Settings,
   Search,
   LogOut,
   Menu,
@@ -41,15 +40,14 @@ const NAV_ITEMS = [
   { label: 'Operators', href: '/operators', icon: HardHat },
   { label: 'Jobs & Field Work', href: '/jobs', icon: Briefcase },
   { label: 'Small Tools Rental', href: '/tools', icon: Wrench },
-  { label: 'Maintenance & Breakdown', href: '/maintenance', icon: AlertTriangle },
+  { label: 'Maintenance & Inventory', href: '/maintenance', icon: AlertTriangle },
   { label: 'Fuel / Diesel', href: '/fuel', icon: Fuel },
   { label: 'Billing & Invoices', href: '/invoices', icon: FileText },
-  { label: 'Payments & Dues', href: '/payments', icon: IndianRupee },
+  { label: 'Payments & Farmer Dues', href: '/payments', icon: IndianRupee },
   { label: 'Operator Payouts', href: '/payouts', icon: Wallet },
   { label: 'Subsidy Tracking', href: '/subsidy', icon: Landmark },
   { label: 'Reports & Analytics', href: '/reports', icon: BarChart3 },
   { label: 'Notifications & Alerts', href: '/notifications', icon: Bell },
-  { label: 'Settings', href: '/settings', icon: Settings },
 ]
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
