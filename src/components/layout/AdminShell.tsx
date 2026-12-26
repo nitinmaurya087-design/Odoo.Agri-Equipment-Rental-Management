@@ -21,6 +21,7 @@ import {
   Landmark,
   BarChart3,
   Bell,
+  Compass,
   Search,
   LogOut,
   Menu,
@@ -32,6 +33,7 @@ import { cn } from '@/lib/utils'
 
 const NAV_ITEMS = [
   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+  { label: 'Map', href: '/dashboard/map', icon: Compass },
   { label: 'Farmers', href: '/farmers', icon: Users },
   { label: 'Villages & Fields', href: '/villages', icon: MapPin },
   { label: 'Bookings', href: '/bookings', icon: CalendarCheck },

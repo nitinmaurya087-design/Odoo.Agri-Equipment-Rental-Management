@@ -1,0 +1,702 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
+import * as maplibregl from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import {
+  Crosshair,
+  Layers,
+  Map as MapIcon,
+  Mountain,
+  Navigation,
+  RefreshCw,
+  Search,
+  Tractor,
+  Users,
+  HardHat,
+  Briefcase,
+  X,
+  AlertCircle,
+  ExternalLink,
+  Square,
+  Play,
+  Compass,
+} from 'lucide-react'
+import {
+  MAP_TILE_PROVIDERS,
+  createAccuracyCirclePolygon,
+  haversineDistanceKm,
+  type GpsState,
+  type MapBaseStyle,
+} from '@/lib/geo'
+import type { MapMarkerRecord } from '@/app/api/map/locations/route'
+
+const INDIA_CENTER: [number, number] = [78.9629, 22.5937]
+
+function buildStyle(style: MapBaseStyle, is3D: boolean): maplibregl.StyleSpecification {
+  const sources: maplibregl.StyleSpecification['sources'] = {}
+  const layers: maplibregl.StyleSpecification['layers'] = []
+
+  if (style === 'satellite' || style === 'hybrid') {
+    sources.base = {
+      type: 'raster',
+      tiles: [MAP_TILE_PROVIDERS.satellite],
+      tileSize: 256,
+      attribution: 'Imagery © Esri',
+    }
+    layers.push({ id: 'base-tiles', type: 'raster', source: 'base', minzoom: 0, maxzoom: 19 })
+    if (style === 'hybrid') {
+      sources.roads = { type: 'raster', tiles: [MAP_TILE_PROVIDERS.hybridRoads], tileSize: 256 }
+      sources.labels = { type: 'raster', tiles: [MAP_TILE_PROVIDERS.hybridLabels], tileSize: 256 }
+      layers.push({ id: 'hybrid-roads', type: 'raster', source: 'roads', minzoom: 0, maxzoom: 19 })
+      layers.push({ id: 'hybrid-labels', type: 'raster', source: 'labels', minzoom: 0, maxzoom: 19 })
+    }
+  } else if (style === 'terrain') {
+    sources.base = {
+      type: 'raster',
+      tiles: [MAP_TILE_PROVIDERS.terrain],
+      tileSize: 256,
+      attribution: '© OpenStreetMap, SRTM | OpenTopoMap',
+    }
+    layers.push({ id: 'base-tiles', type: 'raster', source: 'base', minzoom: 0, maxzoom: 17 })
+  } else {
+    sources.base = {
+      type: 'raster',
+      tiles: [MAP_TILE_PROVIDERS.osm],
+      tileSize: 256,
+      attribution: '© OpenStreetMap contributors',
+    }
+    layers.push({ id: 'base-tiles', type: 'raster', source: 'base', minzoom: 0, maxzoom: 19 })
+  }
+
+  if (is3D) {
+    sources.terrainDem = {
+      type: 'raster-dem',
+      tiles: [MAP_TILE_PROVIDERS.terrainDem],
+      tileSize: 256,
+      encoding: 'terrarium',
+    }
+  }
+
+  return {
+    version: 8,
+    sources,
+    layers,
+    ...(is3D ? { terrain: { source: 'terrainDem', exaggeration: 1.5 } } : {}),
+  }
+}
+
+const KIND_COLORS: Record<MapMarkerRecord['kind'], string> = {
+  equipment: '#10b981',
+  operator: '#06b6d4',
+  farmer: '#f59e0b',
+  job: '#8b5cf6',
+  field: '#22c55e',
+}
+
+const GPS_LABELS: Record<GpsState, { label: string; color: string }> = {
+  permission_required: { label: 'Permission Required', color: 'text-slate-300' },
+  connecting: { label: 'GPS Connecting...', color: 'text-amber-300' },
+  active: { label: 'GPS Active', color: 'text-emerald-400' },
+  unavailable: { label: 'GPS Unavailable', color: 'text-rose-300' },
+  denied: { label: 'Permission Denied', color: 'text-rose-400' },
+  stopped: { label: 'GPS Stopped', color: 'text-slate-400' },
+}
+
+export function FleetMapClient() {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<maplibregl.Map | null>(null)
+  const markersRef = useRef<maplibregl.Marker[]>([])
+  const userMarkerRef = useRef<maplibregl.Marker | null>(null)
+  const watchIdRef = useRef<number | null>(null)
+
+  const [baseStyle, setBaseStyle] = useState<MapBaseStyle>('osm')
+  const [is3D, setIs3D] = useState(false)
+  const [search, setSearch] = useState('')
+  const [filters, setFilters] = useState({
+    equipment: true,
+    operator: true,
+    farmer: true,
+    job: true,
+  })
+
+  const [records, setRecords] = useState<MapMarkerRecord[]>([])
+  const [loading, setLoading] = useState(true)
+  const [apiError, setApiError] = useState<string | null>(null)
+  const [selected, setSelected] = useState<MapMarkerRecord | null>(null)
+
+  const [gpsState, setGpsState] = useState<GpsState>('permission_required')
+  const [gpsError, setGpsError] = useState<string | null>(null)
+  const [devicePos, setDevicePos] = useState<{
+    latitude: number
+    longitude: number
+    accuracy: number
+    updatedAt: string
+  } | null>(null)
+  const [tracking, setTracking] = useState(false)
+
+  const fetchLocations = useCallback(async () => {
+    setLoading(true)
+    setApiError(null)
+    try {
+      const res = await fetch('/api/map/locations')
+      const json = await res.json()
+      if (!res.ok) {
+        setApiError(json.error || 'Could not load map locations from backend.')
+        setRecords([])
+        return
+      }
+      setRecords(Array.isArray(json.data) ? json.data : [])
+    } catch {
+      setApiError('Unable to reach map locations API.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void fetchLocations()
+    }, 0)
+    return () => clearTimeout(t)
+  }, [fetchLocations])
+
+  // Initialize MapLibre once
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el || mapRef.current) return
+
+    const map = new maplibregl.Map({
+      container: el,
+      style: buildStyle('osm', false),
+      center: INDIA_CENTER,
+      zoom: 4.5,
+      pitch: 0,
+      bearing: 0,
+      maxPitch: 75,
+    })
+
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right')
+    map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right')
+    mapRef.current = map
+
+    return () => {
+      markersRef.current.forEach((m) => m.remove())
+      markersRef.current = []
+      userMarkerRef.current?.remove()
+      map.remove()
+      mapRef.current = null
+    }
+  }, [])
+
+  // Update base style & 2D/3D terrain dynamically
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    map.setStyle(buildStyle(baseStyle, is3D))
+    map.easeTo({
+      pitch: is3D ? 58 : 0,
+      bearing: is3D ? -18 : 0,
+      duration: 650,
+    })
+  }, [baseStyle, is3D])
+
+  const filteredRecords = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return records.filter((r) => {
+      if (r.kind !== 'field' && !filters[r.kind]) return false
+      if (!q) return true
+      return r.title.toLowerCase().includes(q) || r.subtitle.toLowerCase().includes(q)
+    })
+  }, [records, filters, search])
+
+  const plottedRecords = useMemo(
+    () => filteredRecords.filter((r) => r.latitude !== null && r.longitude !== null),
+    [filteredRecords]
+  )
+  const unmappedRecords = useMemo(
+    () => filteredRecords.filter((r) => r.latitude === null || r.longitude === null),
+    [filteredRecords]
+  )
+
+  // Render real database markers
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+
+    markersRef.current.forEach((m) => m.remove())
+    markersRef.current = []
+
+    plottedRecords.forEach((rec) => {
+      const el = document.createElement('button')
+      el.type = 'button'
+      el.title = rec.title
+      el.style.width = '18px'
+      el.style.height = '18px'
+      el.style.borderRadius = '9999px'
+      el.style.backgroundColor = KIND_COLORS[rec.kind]
+      el.style.border = '2.5px solid #ffffff'
+      el.style.boxShadow = '0 4px 12px rgba(0,0,0,0.45)'
+      el.style.cursor = 'pointer'
+      el.addEventListener('click', () => {
+        setSelected(rec)
+        map.flyTo({
+          center: [rec.longitude as number, rec.latitude as number],
+          zoom: Math.max(map.getZoom(), 13),
+          duration: 700,
+        })
+      })
+
+      const marker = new maplibregl.Marker({ element: el })
+        .setLngLat([rec.longitude as number, rec.latitude as number])
+        .addTo(map)
+      markersRef.current.push(marker)
+    })
+  }, [plottedRecords])
+
+  // Render real device GPS marker + accuracy circle + straight-line route to selected marker
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+
+    const syncOverlays = () => {
+      if (!map.isStyleLoaded()) return
+
+      // Device marker
+      if (devicePos) {
+        if (!userMarkerRef.current) {
+          const dot = document.createElement('div')
+          dot.style.width = '16px'
+          dot.style.height = '16px'
+          dot.style.borderRadius = '9999px'
+          dot.style.backgroundColor = '#2563eb'
+          dot.style.border = '3px solid #ffffff'
+          dot.style.boxShadow = '0 0 0 6px rgba(37,99,235,0.28)'
+          userMarkerRef.current = new maplibregl.Marker({ element: dot })
+            .setLngLat([devicePos.longitude, devicePos.latitude])
+            .addTo(map)
+        } else {
+          userMarkerRef.current.setLngLat([devicePos.longitude, devicePos.latitude])
+        }
+
+        const circleGeo = createAccuracyCirclePolygon(
+          { latitude: devicePos.latitude, longitude: devicePos.longitude },
+          Math.max(5, devicePos.accuracy)
+        )
+        const existingSrc = map.getSource('gps-accuracy') as maplibregl.GeoJSONSource | undefined
+        if (existingSrc) {
+          existingSrc.setData(circleGeo)
+        } else {
+          map.addSource('gps-accuracy', { type: 'geojson', data: circleGeo })
+          map.addLayer({
+            id: 'gps-accuracy-fill',
+            type: 'fill',
+            source: 'gps-accuracy',
+            paint: { 'fill-color': '#3b82f6', 'fill-opacity': 0.14 },
+          })
+          map.addLayer({
+            id: 'gps-accuracy-line',
+            type: 'line',
+            source: 'gps-accuracy',
+            paint: { 'line-color': '#60a5fa', 'line-width': 1.5 },
+          })
+        }
+      }
+
+      // Direct route line between device GPS and selected marker
+      const hasRoute =
+        devicePos && selected && selected.latitude !== null && selected.longitude !== null
+      const routeData: GeoJSON.FeatureCollection = hasRoute
+        ? {
+            type: 'FeatureCollection',
+            features: [
+              {
+                type: 'Feature',
+                properties: {},
+                geometry: {
+                  type: 'LineString',
+                  coordinates: [
+                    [devicePos.longitude, devicePos.latitude],
+                    [selected.longitude as number, selected.latitude as number],
+                  ],
+                },
+              },
+            ],
+          }
+        : { type: 'FeatureCollection', features: [] }
+
+      const routeSrc = map.getSource('gps-route') as maplibregl.GeoJSONSource | undefined
+      if (routeSrc) {
+        routeSrc.setData(routeData)
+      } else {
+        map.addSource('gps-route', { type: 'geojson', data: routeData })
+        map.addLayer({
+          id: 'gps-route-line',
+          type: 'line',
+          source: 'gps-route',
+          paint: { 'line-color': '#10b981', 'line-width': 3, 'line-dasharray': [2, 2] },
+        })
+      }
+    }
+
+    if (map.isStyleLoaded()) {
+      syncOverlays()
+    } else {
+      map.once('styledata', syncOverlays)
+    }
+  }, [devicePos, selected, baseStyle, is3D])
+
+  const handleLocateOnce = useCallback(() => {
+    setGpsError(null)
+    if (typeof window === 'undefined' || !navigator.geolocation) {
+      setGpsState('unavailable')
+      setGpsError('Geolocation is not supported by this browser/device.')
+      return
+    }
+    if (!window.isSecureContext) {
+      setGpsState('unavailable')
+      setGpsError('Device GPS requires HTTPS in production.')
+      return
+    }
+
+    setGpsState('connecting')
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const next = {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+          updatedAt: new Date(pos.timestamp).toLocaleTimeString('en-IN'),
+        }
+        setDevicePos(next)
+        setGpsState('active')
+        mapRef.current?.flyTo({
+          center: [next.longitude, next.latitude],
+          zoom: 14,
+          duration: 850,
+        })
+      },
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) {
+          setGpsState('denied')
+          setGpsError('Location permission denied. Enable location access in your browser settings.')
+        } else if (err.code === err.TIMEOUT) {
+          setGpsState('unavailable')
+          setGpsError('GPS request timed out. Try moving outdoors or retrying.')
+        } else {
+          setGpsState('unavailable')
+          setGpsError('Device location is currently unavailable.')
+        }
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+    )
+  }, [])
+
+  const startTracking = useCallback(() => {
+    setGpsError(null)
+    if (!navigator.geolocation) {
+      setGpsState('unavailable')
+      setGpsError('Geolocation is not supported by this browser.')
+      return
+    }
+    if (watchIdRef.current !== null) return
+    setGpsState('connecting')
+    setTracking(true)
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        setDevicePos({
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+          updatedAt: new Date(pos.timestamp).toLocaleTimeString('en-IN'),
+        })
+        setGpsState('active')
+      },
+      (err) => {
+        setTracking(false)
+        if (watchIdRef.current !== null) {
+          navigator.geolocation.clearWatch(watchIdRef.current)
+          watchIdRef.current = null
+        }
+        setGpsState(err.code === err.PERMISSION_DENIED ? 'denied' : 'unavailable')
+        setGpsError(err.message || 'Could not maintain live GPS tracking.')
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
+    )
+  }, [])
+
+  const stopTracking = useCallback(() => {
+    if (watchIdRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchIdRef.current)
+      watchIdRef.current = null
+    }
+    setTracking(false)
+    setGpsState('stopped')
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (watchIdRef.current !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchIdRef.current)
+      }
+    }
+  }, [])
+
+  const routeDistanceKm =
+    devicePos && selected && selected.latitude !== null && selected.longitude !== null
+      ? haversineDistanceKm(
+          { latitude: devicePos.latitude, longitude: devicePos.longitude },
+          { latitude: selected.latitude, longitude: selected.longitude }
+        )
+      : null
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Top Toolbar */}
+      <div className="glass-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIs3D(false)}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+              !is3D ? 'bg-emerald-500 text-slate-950' : 'bg-white/5 text-slate-300 hover:bg-white/10'
+            }`}
+          >
+            <MapIcon className="h-3.5 w-3.5" />
+            2D Map
+          </button>
+          <button
+            type="button"
+            onClick={() => setIs3D(true)}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+              is3D ? 'bg-emerald-500 text-slate-950' : 'bg-white/5 text-slate-300 hover:bg-white/10'
+            }`}
+          >
+            <Mountain className="h-3.5 w-3.5" />
+            3D Terrain
+          </button>
+
+          <div className="mx-1 h-5 w-px bg-white/10 hidden sm:block" />
+
+          <div className="flex items-center gap-1.5 text-xs">
+            <Layers className="h-3.5 w-3.5 text-emerald-400" />
+            <select
+              aria-label="Map layer"
+              value={baseStyle}
+              onChange={(e) => setBaseStyle(e.target.value as MapBaseStyle)}
+              className="rounded-lg border border-white/10 bg-[#0d1424] px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-400 focus:outline-none"
+            >
+              <option value="osm">Street (OSM)</option>
+              <option value="satellite">Satellite (Esri)</option>
+              <option value="hybrid">Hybrid (Esri)</option>
+              <option value="terrain">Terrain (OpenTopo)</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleLocateOnce}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/35 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 transition"
+          >
+            <Crosshair className="h-3.5 w-3.5" />
+            Locate Me
+          </button>
+          {!tracking ? (
+            <button
+              type="button"
+              onClick={startTracking}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 transition"
+            >
+              <Play className="h-3.5 w-3.5" />
+              Start GPS Tracking
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={stopTracking}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/25 transition"
+            >
+              <Square className="h-3.5 w-3.5" />
+              Stop Tracking
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void fetchLocations()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-200 hover:bg-white/10"
+            title="Refresh DB locations"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+          <button
+            type="button"
+            onClick={() => mapRef.current?.flyTo({ center: INDIA_CENTER, zoom: 4.5, pitch: 0, bearing: 0 })}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-200 hover:bg-white/10"
+            title="Reset view to India"
+          >
+            <Compass className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Status Row */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="font-medium text-slate-400">
+            GPS Status: <b className={GPS_LABELS[gpsState].color}>{GPS_LABELS[gpsState].label}</b>
+          </span>
+          {devicePos && (
+            <span className="font-mono text-[11px] text-slate-300">
+              {devicePos.latitude.toFixed(5)}, {devicePos.longitude.toFixed(5)} (±{Math.round(devicePos.accuracy)}m) · {devicePos.updatedAt}
+            </span>
+          )}
+        </div>
+        <div className="text-[11px] text-slate-400">
+          Mapped: <b className="text-emerald-400">{plottedRecords.length}</b> · Without coords:{' '}
+          <b className="text-amber-300">{unmappedRecords.length}</b>
+        </div>
+      </div>
+
+      {(gpsError || apiError) && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-400" />
+          <span>{gpsError || apiError}</span>
+        </div>
+      )}
+
+      {/* Main Map + Side Panel */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="relative h-[58vh] min-h-[420px] overflow-hidden rounded-3xl border border-white/10 bg-[#080d18] lg:col-span-8 xl:col-span-9">
+          <div ref={containerRef} className="h-full w-full" />
+
+          {/* Selected Marker Floating Card */}
+          {selected && (
+            <div className="absolute bottom-4 left-4 right-4 sm:right-auto sm:w-80 rounded-2xl border border-white/15 bg-[#080d18]/92 p-4 backdrop-blur-xl shadow-2xl">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span
+                    className="inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-950"
+                    style={{ backgroundColor: KIND_COLORS[selected.kind] }}
+                  >
+                    {selected.kind}
+                  </span>
+                  <h3 className="mt-1.5 text-sm font-bold text-white">{selected.title}</h3>
+                  <p className="text-xs text-slate-400">{selected.subtitle}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelected(null)}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white"
+                  aria-label="Close details"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="mt-3 space-y-1 text-[11px] text-slate-300">
+                <p>Status: <b className="text-white capitalize">{selected.status}</b></p>
+                {selected.latitude !== null && selected.longitude !== null && (
+                  <p className="font-mono">
+                    Coords: {selected.latitude.toFixed(5)}, {selected.longitude.toFixed(5)}
+                  </p>
+                )}
+                {routeDistanceKm !== null && (
+                  <p className="flex items-center gap-1 text-emerald-300 font-semibold">
+                    <Navigation className="h-3 w-3" />
+                    Direct distance from device: {routeDistanceKm} km
+                  </p>
+                )}
+              </div>
+              <Link
+                href={selected.href}
+                className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 transition"
+              >
+                Open Record <ExternalLink className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          )}
+        </div>
+
+        {/* Filters & Locations Sidebar */}
+        <aside className="glass-card flex flex-col gap-4 rounded-3xl p-4 lg:col-span-4 xl:col-span-3 max-h-[58vh] min-h-[420px] overflow-hidden">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search equipment, operator, job..."
+              className="w-full rounded-xl border border-white/10 bg-white/[0.04] pl-8 pr-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400/50 focus:outline-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+            {[
+              { key: 'equipment' as const, label: 'Equipment', icon: Tractor },
+              { key: 'operator' as const, label: 'Operators', icon: HardHat },
+              { key: 'farmer' as const, label: 'Farmers', icon: Users },
+              { key: 'job' as const, label: 'Field Jobs', icon: Briefcase },
+            ].map(({ key, label, icon: Icon }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setFilters((f) => ({ ...f, [key]: !f[key] }))}
+                className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-medium transition ${
+                  filters[key]
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                    : 'border-white/10 bg-white/[0.03] text-slate-400'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+            {loading ? (
+              <p className="py-8 text-center text-xs text-slate-400">Loading database locations...</p>
+            ) : filteredRecords.length === 0 ? (
+              <p className="py-8 text-center text-xs text-slate-400">
+                No records found. Add real coordinates in Neon DB to plot fleet markers.
+              </p>
+            ) : (
+              filteredRecords.map((rec) => {
+                const hasCoords = rec.latitude !== null && rec.longitude !== null
+                return (
+                  <button
+                    key={`${rec.kind}-${rec.id}`}
+                    type="button"
+                    onClick={() => {
+                      setSelected(rec)
+                      if (hasCoords && mapRef.current) {
+                        mapRef.current.flyTo({
+                          center: [rec.longitude as number, rec.latitude as number],
+                          zoom: 13,
+                        })
+                      }
+                    }}
+                    className="w-full rounded-xl border border-white/[0.07] bg-white/[0.03] p-2.5 text-left hover:border-emerald-500/35 hover:bg-white/[0.06] transition"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-xs font-semibold text-white">{rec.title}</span>
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: hasCoords ? KIND_COLORS[rec.kind] : '#475569' }}
+                      />
+                    </div>
+                    <p className="mt-0.5 truncate text-[11px] text-slate-400">{rec.subtitle}</p>
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      {hasCoords ? `${rec.latitude?.toFixed(4)}, ${rec.longitude?.toFixed(4)}` : 'Location unavailable'}
+                    </p>
+                  </button>
+                )
+              })
+            )}
+          </div>
+        </aside>
+      </div>
+    </div>
+  )
+}
