@@ -4,8 +4,6 @@ import { useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import {
-  Tractor,
-  CalendarCheck,
   ShieldCheck,
   ArrowRight,
   CheckCircle2,
@@ -22,7 +20,10 @@ import {
   X,
   ChevronRight,
   Layers,
+  Tractor,
+  CalendarCheck,
 } from 'lucide-react'
+import { ParallaxHero } from '@/components/ui/parallax-scrolling'
 
 const MACHINERY = [
   {
@@ -164,85 +165,8 @@ export default function HomePage() {
         )}
       </header>
 
-      {/* Editorial Hero Section with Generated Photography */}
-      <section className="relative overflow-hidden border-b border-white/[0.06]">
-        <div className="relative mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-24 lg:px-8">
-          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
-            <div className="lg:col-span-6 relative z-10">
-              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                Enterprise Agri-Machinery Rental OS
-              </div>
-              <h1 className="mt-6 text-4xl font-bold tracking-tight text-white sm:text-5xl lg:text-[3.5rem] lg:leading-[1.08]">
-                Precision Fleet Operations for{' '}
-                <span className="bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 bg-clip-text text-transparent">
-                  Modern Indian Agriculture
-                </span>
-              </h1>
-              <p className="mt-5 max-w-xl text-base text-slate-400 leading-relaxed">
-                Manage tractors, harvesters, rotavators, operators, diesel expenses, and GST-free
-                farmer billing from one unified command center. Built for real Indian farm
-                workflows in ₹, acres, hectares, and bigha.
-              </p>
-
-              <div className="mt-8 flex flex-wrap gap-3.5">
-                <Link
-                  href="/demo"
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 px-6 py-3.5 text-sm font-semibold text-slate-950 shadow-xl shadow-emerald-500/20 hover:brightness-110 transition"
-                >
-                  Explore Live Demo <ArrowRight className="h-4 w-4" />
-                </Link>
-                <Link
-                  href="/login"
-                  className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-6 py-3.5 text-sm font-medium text-white hover:bg-white/[0.08] transition"
-                >
-                  Admin Sign In
-                </Link>
-              </div>
-
-              <div className="mt-10 grid grid-cols-3 gap-4 border-t border-white/10 pt-6">
-                <div>
-                  <p className="text-xl font-bold text-white">17</p>
-                  <p className="text-[11px] text-slate-400">Integrated Modules</p>
-                </div>
-                <div>
-                  <p className="text-xl font-bold text-emerald-400">GST-Free</p>
-                  <p className="text-[11px] text-slate-400">Agri Service Billing</p>
-                </div>
-                <div>
-                  <p className="text-xl font-bold text-white">₹ / Hr</p>
-                  <p className="text-[11px] text-slate-400">Flexible Unit Rates</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="lg:col-span-6">
-              <div className="glass-panel relative overflow-hidden rounded-3xl p-2">
-                <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl">
-                  <Image
-                    src="/images/hero-tractor.jpg"
-                    alt="Modern heavy-duty agricultural tractor operating in Indian farmland at dusk"
-                    fill
-                    priority
-                    className="object-cover"
-                    sizes="(max-width: 1024px) 100vw, 50vw"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#05080f]/80 via-transparent to-transparent" />
-                  <div className="absolute bottom-4 left-4 right-4 flex items-end justify-between gap-3">
-                    <div className="rounded-xl border border-white/15 bg-[#05080f]/75 px-3.5 py-2 backdrop-blur-md">
-                      <p className="text-[10px] uppercase tracking-wider text-emerald-300 font-semibold">Live Dispatch System</p>
-                      <p className="text-xs font-medium text-white">Conflict-Free Fleet Scheduling</p>
-                    </div>
-                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-3 py-1.5 backdrop-blur-md text-[11px] font-semibold text-emerald-200">
-                      Hindi & English Ready
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* First 2 Pages: Parallax Hero + Krishi Fleet Tractor Logo Reveal */}
+      <ParallaxHero />
 
       {/* Machinery Showcase */}
       <section id="machinery" className="py-20 bg-grid border-b border-white/[0.06]">
