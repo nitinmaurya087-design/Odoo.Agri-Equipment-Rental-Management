@@ -147,6 +147,31 @@ export function FleetMapClient() {
   const selectedOperatorIdRef = useRef<string>('')
   const [syncStatus, setSyncStatus] = useState<string | null>(null)
   const hasCenteredOnLiveFixRef = useRef(false)
+  const lastUserSyncRef = useRef(0)
+
+  const persistMyLocation = useCallback(
+    async (payload: {
+      action: 'update' | 'stop'
+      latitude?: number
+      longitude?: number
+      accuracy_m?: number
+    }) => {
+      const now = Date.now()
+      if (payload.action === 'update' && now - lastUserSyncRef.current < 5000) return
+      lastUserSyncRef.current = now
+      try {
+        await fetch('/api/map/my-location', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+      } catch {
+        // Non-fatal: keep local marker live even if network drops briefly
+      }
+    },
+    []
+  )
 
   useEffect(() => {
     selectedOperatorIdRef.current = selectedOperatorId
@@ -483,6 +508,12 @@ export function FleetMapClient() {
           zoom: 14,
           duration: 850,
         })
+        void persistMyLocation({
+          action: 'update',
+          latitude: next.latitude,
+          longitude: next.longitude,
+          accuracy_m: next.accuracy,
+        })
         if (selectedOperatorIdRef.current) {
           void persistOperatorLocation(selectedOperatorIdRef.current, {
             action: 'update',
@@ -499,7 +530,7 @@ export function FleetMapClient() {
       },
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
     )
-  }, [persistOperatorLocation])
+  }, [persistMyLocation, persistOperatorLocation])
 
   const startTracking = useCallback(() => {
     setGpsError(null)
@@ -543,6 +574,12 @@ export function FleetMapClient() {
             duration: 850,
           })
         }
+        void persistMyLocation({
+          action: 'update',
+          latitude: next.latitude,
+          longitude: next.longitude,
+          accuracy_m: next.accuracy,
+        })
         if (selectedOperatorIdRef.current) {
           void persistOperatorLocation(selectedOperatorIdRef.current, {
             action: 'update',
@@ -564,7 +601,7 @@ export function FleetMapClient() {
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
     )
-  }, [persistOperatorLocation])
+  }, [persistMyLocation, persistOperatorLocation])
 
   const stopTracking = useCallback(() => {
     if (watchIdRef.current !== null && navigator.geolocation) {
@@ -574,10 +611,44 @@ export function FleetMapClient() {
     setTracking(false)
     setGpsState('stopped')
     setDevicePos((prev) => (prev ? { ...prev, source: 'last_known' } : null))
+    void persistMyLocation({ action: 'stop' })
     if (selectedOperatorIdRef.current) {
       void persistOperatorLocation(selectedOperatorIdRef.current, { action: 'stop' })
     }
-  }, [persistOperatorLocation])
+  }, [persistMyLocation, persistOperatorLocation])
+
+  // Load authenticated user's latest saved position on mount (never labeled live unless fresh)
+  useEffect(() => {
+    let active = true
+    fetch('/api/map/my-location', { credentials: 'same-origin', cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !json?.data) return
+        const d = json.data as {
+          latitude: number
+          longitude: number
+          accuracy_m: number | null
+          tracking_status: 'live' | 'stale' | 'offline'
+          updated_at: string
+        }
+        if (!isValidCoords(d.latitude, d.longitude)) return
+        setDevicePos((curr) =>
+          curr
+            ? curr
+            : {
+                latitude: d.latitude,
+                longitude: d.longitude,
+                accuracy: d.accuracy_m ?? 0,
+                updatedAt: new Date(d.updated_at).toLocaleTimeString('en-IN'),
+                source: 'last_known',
+              }
+        )
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
 
   useEffect(() => {
     return () => {

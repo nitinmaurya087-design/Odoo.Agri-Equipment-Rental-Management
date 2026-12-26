@@ -57,5 +57,17 @@ describe('Live GPS tracking validation, security & lifecycle', () => {
     expect(src).toContain('LAST KNOWN')
     expect(src).toContain("action: 'stop'")
     expect(src).toContain('/api/map/location')
+    expect(src).toContain('/api/map/my-location')
+  })
+
+  it('enforces session user_id scoping and single-row UPSERT in /api/map/my-location', () => {
+    const myLoc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/app/api/map/my-location/route.ts'),
+      'utf8'
+    )
+    expect(myLoc).toContain('requireAuth()')
+    expect(myLoc).toContain('WHERE user_id = $1')
+    expect(myLoc).toContain('ON CONFLICT (user_id) DO UPDATE')
+    expect(myLoc).toContain('STALE_AFTER_MS')
   })
 })
