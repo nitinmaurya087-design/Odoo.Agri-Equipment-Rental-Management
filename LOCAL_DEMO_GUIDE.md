@@ -59,7 +59,7 @@ npx next start -H 127.0.0.1 -p 3000
 
 ## 3. Sign Up & Sign In
 
-1. Open **http://localhost:3000/signup** (use `localhost`, not `127.0.0.1`, to match `BETTER_AUTH_URL=http://localhost:3000` for Better Auth's origin check).
+1. Open **http://localhost:3000/signup** or **http://127.0.0.1:3000/signup** (both origins are trusted in local development when `BETTER_AUTH_URL` points to `localhost`/`127.0.0.1`).
 2. Create an account (e.g., `judge@krishifleet.local` with any password you choose — no default admin password is committed to this repository).
 3. You are automatically signed in and redirected to the authenticated dashboard (`/dashboard`).
 4. Sign out and sign back in anytime at `/login`.

@@ -16,7 +16,8 @@ export async function GET(request: Request) {
   if (!isAuthConfigured()) return unavailable()
   try {
     return await handler.GET(request)
-  } catch {
+  } catch (err) {
+    console.error('[auth GET] error:', err instanceof Error ? err.message : 'unknown error')
     return unavailable()
   }
 }
@@ -25,7 +26,8 @@ export async function POST(request: Request) {
   if (!isAuthConfigured()) return unavailable()
   try {
     return await handler.POST(request)
-  } catch {
+  } catch (err) {
+    console.error('[auth POST] error:', err instanceof Error ? err.message : 'unknown error')
     return unavailable()
   }
 }

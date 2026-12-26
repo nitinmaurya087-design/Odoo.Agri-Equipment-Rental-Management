@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 function sanitizeNextRedirect(next: string | null): string {
@@ -54,5 +56,12 @@ describe('Phase 2 — Authentication & RBAC security checks', () => {
       false
     )
     expect(validateSignupInput({ name: 'Test', email: 'test@example.com', password: 'short' }).ok).toBe(false)
+  })
+
+  it('trusts both localhost and 127.0.0.1 only for local app URLs in auth.ts', () => {
+    const authSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/lib/auth.ts'), 'utf8')
+    expect(authSrc).toContain("configuredAppUrl.includes('localhost')")
+    expect(authSrc).toContain("configuredAppUrl.includes('127.0.0.1')")
+    expect(authSrc).toContain("isLocalApp ? ['http://localhost:3000', 'http://127.0.0.1:3000'] : []")
   })
 })

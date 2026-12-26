@@ -12,8 +12,9 @@
 | --- | --- | --- |
 | Logged-out `/dashboard` protection | **PASS** | Redirects to `/login?next=%2Fdashboard` (`HTTP 200`). *(First visit before session creation rendered inline `"Welcome back"` form with transient `"Authentication service is temporarily unavailable."` banner; subsequent visit redirected cleanly.)* |
 | Invalid credentials (`/login`) | **PASS** | `POST /api/auth/sign-in/email` → `HTTP 401`, UI displays `"Invalid email or password"`. |
-| Duplicate registration (`/signup`) | **PASS** | `POST /api/auth/sign-up/email` → `HTTP 422`, UI displays `"User already exists. Use another email."`. |
-| Signup through UI (`/signup`) | **PASS** | `POST /api/auth/sign-up/email` → `HTTP 200` (role `staff`), redirects to `/dashboard` (`"KrishiFleet OS — Control Center"`). |
+| Duplicate registration (`/signup`) | **PASS** | `POST /api/auth/sign-up/email` → `HTTP 422`, UI displays `"User already exists. Use another email."` (verified on both `localhost:3000` and `127.0.0.1:3000`). |
+| Signup through UI (`/signup`) | **PASS** | **Fixed bug:** `http://127.0.0.1:3000/signup` previously failed with `HTTP 403 INVALID_ORIGIN` because `src/lib/auth.ts` only listed `http://localhost:3000` in `trustedOrigins`. Fixed by trusting both `http://localhost:3000` and `http://127.0.0.1:3000` only when the configured app URL is local (production Vercel unchanged), plus sanitized error logging in `src/app/api/auth/[...all]/route.ts`. Re-verified in browser on both `127.0.0.1:3000` (`loopback-e2e@krishifleet.local`, `POST` → `HTTP 200`, persisted in `krishifleet_local`) and `localhost:3000`. |
+| Weak password & invalid email (`/signup`) | **PASS** | Browser HTML5 `minLength="8"` and `type="email"` validation blocked invalid submissions cleanly before sending any request. |
 | Session persistence after refresh | **PASS** | Reloading `/dashboard` stayed authenticated on `/dashboard` (`HTTP 200`). |
 | Sign out via UI | **PASS** | `POST /api/auth/sign-out` → `HTTP 200`, redirects to `/login`. |
 | Sign in through UI (`/login`) | **PASS** | `POST /api/auth/sign-in/email` → `HTTP 200`, redirects to `/dashboard` (`"KrishiFleet OS — Control Center"`). |
@@ -90,7 +91,7 @@ Executed in a single live run against `http://localhost:3000` + `krishifleet_loc
 
 - `npm run typecheck`: **PASS** (`0` errors)
 - `npm run lint`: **PASS** (`0` errors, `2` existing `<img>` warnings)
-- `npm test`: **PASS** (`9/9` test files, `38/38` tests — includes new `src/lib/__tests__/jobs-lifecycle.test.ts`)
+- `npm test`: **PASS** (`9/9` test files, `39/39` tests — includes `jobs-lifecycle.test.ts` and `auth-security.test.ts` local `trustedOrigins` regression check)
 - `npm run build`: **PASS** (`71/71` routes)
 
 ---
