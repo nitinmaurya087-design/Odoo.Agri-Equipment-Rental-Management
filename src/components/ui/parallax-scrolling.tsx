@@ -5,6 +5,7 @@ import Link from 'next/link'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { Tractor, ArrowRight, ChevronDown } from 'lucide-react'
+import { DemoWalkthroughPlayer } from '@/components/ui/demo-walkthrough-player'
 
 export function ParallaxHero() {
   const parallaxRef = useRef<HTMLDivElement>(null)
@@ -125,7 +126,7 @@ export function ParallaxHero() {
           className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-44 bg-gradient-to-t from-[#05080f] via-[#05080f]/75 to-transparent"
         />
         <a
-          href="#krishi-fleet-brand"
+          href="#demo-video"
           className="absolute bottom-7 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-1 text-[11px] font-medium uppercase tracking-[0.18em] text-slate-300/80 hover:text-emerald-300 transition-colors"
         >
           <span>Scroll</span>
@@ -133,7 +134,10 @@ export function ParallaxHero() {
         </a>
       </section>
 
-      {/* Page 2: Krishi Fleet OS Tractor Logo Reveal Section */}
+      {/* Middle Section: Bilingual Hindi + English Demo Video Walkthrough */}
+      <DemoWalkthroughPlayer />
+
+      {/* Final Section: Krishi Fleet OS Tractor Logo + Explore Live Demo & Admin Sign In */}
       <section
         id="krishi-fleet-brand"
         className="relative flex min-h-[82svh] w-full items-center justify-center border-b border-white/[0.07] bg-[#05080f] px-4 py-24 sm:px-6"
