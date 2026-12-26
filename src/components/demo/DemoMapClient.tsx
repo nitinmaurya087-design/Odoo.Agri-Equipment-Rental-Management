@@ -147,6 +147,7 @@ export function DemoMapClient() {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const userMarkerRef = useRef<maplibregl.Marker | null>(null)
+  const markersRef = useRef<maplibregl.Marker[]>([])
   const watchIdRef = useRef<number | null>(null)
 
   const [baseStyle, setBaseStyle] = useState<MapBaseStyle>('osm')
@@ -241,11 +242,6 @@ export function DemoMapClient() {
     })
   }, [allMarkers, filters, search])
 
-  const filteredRef = useRef<DemoMapMarker[]>(filteredMarkers)
-  useEffect(() => {
-    filteredRef.current = filteredMarkers
-  }, [filteredMarkers])
-
   // Initialize MapLibre
   useEffect(() => {
     const el = containerRef.current
@@ -281,108 +277,48 @@ export function DemoMapClient() {
     map.easeTo({ pitch: is3D ? 58 : 0, bearing: is3D ? -18 : 0, duration: 650 })
   }, [baseStyle, is3D])
 
-  // Render clustered sample markers
+  // Render crisp, guaranteed-visible MapLibre Marker pins (works across all 2D/3D styles without glyph servers)
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
 
-    const syncClusters = () => {
-      if (!map.isStyleLoaded()) return
-      const geoData: GeoJSON.FeatureCollection = {
-        type: 'FeatureCollection',
-        features: filteredMarkers.map((rec) => ({
-          type: 'Feature',
-          properties: { id: rec.id, kind: rec.kind, title: rec.title, color: KIND_COLORS[rec.kind] },
-          geometry: { type: 'Point', coordinates: [rec.longitude, rec.latitude] },
-        })),
-      }
+    markersRef.current.forEach((m) => m.remove())
+    markersRef.current = []
 
-      const existing = map.getSource('demo-markers') as maplibregl.GeoJSONSource | undefined
-      if (existing) {
-        existing.setData(geoData)
-        return
-      }
-
-      map.addSource('demo-markers', {
-        type: 'geojson',
-        data: geoData,
-        cluster: true,
-        clusterMaxZoom: 13,
-        clusterRadius: 48,
-      })
-
-      map.addLayer({
-        id: 'demo-clusters',
-        type: 'circle',
-        source: 'demo-markers',
-        filter: ['has', 'point_count'],
-        paint: {
-          'circle-color': ['step', ['get', 'point_count'], '#10b981', 8, '#0284c7', 16, '#d97706'],
-          'circle-radius': ['step', ['get', 'point_count'], 16, 8, 21, 16, 26],
-          'circle-stroke-width': 2.5,
-          'circle-stroke-color': '#ffffff',
-        },
-      })
-      map.addLayer({
-        id: 'demo-cluster-count',
-        type: 'symbol',
-        source: 'demo-markers',
-        filter: ['has', 'point_count'],
-        layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 12 },
-        paint: { 'text-color': '#ffffff' },
-      })
-      map.addLayer({
-        id: 'demo-unclustered',
-        type: 'circle',
-        source: 'demo-markers',
-        filter: ['!', ['has', 'point_count']],
-        paint: {
-          'circle-color': ['get', 'color'],
-          'circle-radius': 8.5,
-          'circle-stroke-width': 2.5,
-          'circle-stroke-color': '#ffffff',
-        },
+    filteredMarkers.forEach((rec) => {
+      const isSelected = selected?.id === rec.id && selected?.kind === rec.kind
+      const el = document.createElement('button')
+      el.type = 'button'
+      el.title = `${rec.title} (${rec.kind} · sample)`
+      el.setAttribute('aria-label', rec.title)
+      el.style.width = isSelected ? '24px' : '16px'
+      el.style.height = isSelected ? '24px' : '16px'
+      el.style.borderRadius = '9999px'
+      el.style.backgroundColor = KIND_COLORS[rec.kind]
+      el.style.border = isSelected ? '3px solid #111827' : '2.5px solid #ffffff'
+      el.style.boxShadow = isSelected
+        ? '0 0 0 5px rgba(16,185,129,0.38), 0 6px 14px rgba(0,0,0,0.4)'
+        : '0 3px 10px rgba(0,0,0,0.38)'
+      el.style.cursor = 'pointer'
+      el.style.transition = 'transform 150ms ease'
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation()
+        setSelected(rec)
+        setShowRoute(true)
+        map.flyTo({ center: [rec.longitude, rec.latitude], zoom: Math.max(map.getZoom(), 12.5), duration: 650 })
       })
 
-      map.on('click', 'demo-clusters', (e) => {
-        const feats = map.queryRenderedFeatures(e.point, { layers: ['demo-clusters'] })
-        const clusterId = feats[0]?.properties?.cluster_id
-        const src = map.getSource('demo-markers') as maplibregl.GeoJSONSource | undefined
-        if (!src || typeof clusterId !== 'number') return
-        void src.getClusterExpansionZoom(clusterId).then((zoom) => {
-          const geom = feats[0].geometry
-          if (geom.type === 'Point') map.easeTo({ center: geom.coordinates as [number, number], zoom })
-        })
-      })
+      const marker = new maplibregl.Marker({ element: el })
+        .setLngLat([rec.longitude, rec.latitude])
+        .addTo(map)
+      markersRef.current.push(marker)
+    })
 
-      map.on('click', 'demo-unclustered', (e) => {
-        const props = e.features?.[0]?.properties
-        if (!props) return
-        const found = filteredRef.current.find((r) => r.id === props.id && r.kind === props.kind)
-        if (found) {
-          setSelected(found)
-          setShowRoute(true)
-          map.flyTo({ center: [found.longitude, found.latitude], zoom: Math.max(map.getZoom(), 12.5), duration: 650 })
-        }
-      })
-
-      map.on('mouseenter', 'demo-clusters', () => {
-        map.getCanvas().style.cursor = 'pointer'
-      })
-      map.on('mouseleave', 'demo-clusters', () => {
-        map.getCanvas().style.cursor = ''
-      })
-      map.on('mouseenter', 'demo-unclustered', () => {
-        map.getCanvas().style.cursor = 'pointer'
-      })
-      map.on('mouseleave', 'demo-unclustered', () => {
-        map.getCanvas().style.cursor = ''
-      })
+    return () => {
+      markersRef.current.forEach((m) => m.remove())
+      markersRef.current = []
     }
-
-    if (map.isStyleLoaded()) syncClusters()
-    else map.once('styledata', syncClusters)
-  }, [filteredMarkers, baseStyle, is3D])
+  }, [filteredMarkers, selected])
 
   // Real device GPS marker + accuracy circle + route line
   useEffect(() => {

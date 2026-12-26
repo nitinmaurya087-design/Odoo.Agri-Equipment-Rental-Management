@@ -233,142 +233,56 @@ export function FleetMapClient() {
     () => filteredRecords.filter((r) => r.latitude !== null && r.longitude !== null),
     [filteredRecords]
   )
-  const plottedRecordsRef = useRef<MapMarkerRecord[]>(plottedRecords)
-  useEffect(() => {
-    plottedRecordsRef.current = plottedRecords
-  }, [plottedRecords])
   const unmappedRecords = useMemo(
     () => filteredRecords.filter((r) => r.latitude === null || r.longitude === null),
     [filteredRecords]
   )
 
-  // Render real database markers using native MapLibre GeoJSON clustering
+  // Render crisp, guaranteed-visible MapLibre Marker pins (works across all 2D/3D styles without glyph servers)
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
 
-    const syncClusters = () => {
-      if (!map.isStyleLoaded()) return
+    markersRef.current.forEach((m) => m.remove())
+    markersRef.current = []
 
-      const geoData: GeoJSON.FeatureCollection = {
-        type: 'FeatureCollection',
-        features: plottedRecords.map((rec) => ({
-          type: 'Feature',
-          properties: {
-            id: rec.id,
-            kind: rec.kind,
-            title: rec.title,
-            color: KIND_COLORS[rec.kind],
-          },
-          geometry: {
-            type: 'Point',
-            coordinates: [rec.longitude as number, rec.latitude as number],
-          },
-        })),
-      }
-
-      const existing = map.getSource('fleet-markers') as maplibregl.GeoJSONSource | undefined
-      if (existing) {
-        existing.setData(geoData)
-        return
-      }
-
-      map.addSource('fleet-markers', {
-        type: 'geojson',
-        data: geoData,
-        cluster: true,
-        clusterMaxZoom: 14,
-        clusterRadius: 50,
-      })
-
-      map.addLayer({
-        id: 'fleet-clusters',
-        type: 'circle',
-        source: 'fleet-markers',
-        filter: ['has', 'point_count'],
-        paint: {
-          'circle-color': ['step', ['get', 'point_count'], '#10b981', 10, '#06b6d4', 30, '#8b5cf6'],
-          'circle-radius': ['step', ['get', 'point_count'], 16, 10, 21, 30, 26],
-          'circle-stroke-width': 2.5,
-          'circle-stroke-color': '#ffffff',
-        },
-      })
-
-      map.addLayer({
-        id: 'fleet-cluster-count',
-        type: 'symbol',
-        source: 'fleet-markers',
-        filter: ['has', 'point_count'],
-        layout: {
-          'text-field': ['get', 'point_count_abbreviated'],
-          'text-size': 12,
-        },
-        paint: { 'text-color': '#020617' },
-      })
-
-      map.addLayer({
-        id: 'fleet-unclustered',
-        type: 'circle',
-        source: 'fleet-markers',
-        filter: ['!', ['has', 'point_count']],
-        paint: {
-          'circle-color': ['get', 'color'],
-          'circle-radius': 8,
-          'circle-stroke-width': 2.5,
-          'circle-stroke-color': '#ffffff',
-        },
-      })
-
-      map.on('click', 'fleet-clusters', (e) => {
-        const feats = map.queryRenderedFeatures(e.point, { layers: ['fleet-clusters'] })
-        const clusterId = feats[0]?.properties?.cluster_id
-        const src = map.getSource('fleet-markers') as maplibregl.GeoJSONSource | undefined
-        if (!src || typeof clusterId !== 'number') return
-        void src.getClusterExpansionZoom(clusterId).then((zoom) => {
-          const geom = feats[0].geometry
-          if (geom.type === 'Point') {
-            map.easeTo({ center: geom.coordinates as [number, number], zoom })
-          }
+    plottedRecords.forEach((rec) => {
+      const isSelected = selected?.id === rec.id && selected?.kind === rec.kind
+      const el = document.createElement('button')
+      el.type = 'button'
+      el.title = `${rec.title} (${rec.kind})`
+      el.setAttribute('aria-label', rec.title)
+      el.style.width = isSelected ? '24px' : '16px'
+      el.style.height = isSelected ? '24px' : '16px'
+      el.style.borderRadius = '9999px'
+      el.style.backgroundColor = KIND_COLORS[rec.kind]
+      el.style.border = isSelected ? '3px solid #ffffff' : '2.5px solid #ffffff'
+      el.style.boxShadow = isSelected
+        ? '0 0 0 6px rgba(16,185,129,0.42), 0 6px 14px rgba(0,0,0,0.45)'
+        : '0 3px 10px rgba(0,0,0,0.45)'
+      el.style.cursor = 'pointer'
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation()
+        setSelected(rec)
+        setShowRoute(true)
+        map.flyTo({
+          center: [rec.longitude as number, rec.latitude as number],
+          zoom: Math.max(map.getZoom(), 13),
+          duration: 650,
         })
       })
 
-      map.on('click', 'fleet-unclustered', (e) => {
-        const props = e.features?.[0]?.properties
-        if (!props) return
-        const found = plottedRecordsRef.current.find(
-          (r) => r.id === props.id && r.kind === props.kind
-        )
-        if (found) {
-          setSelected(found)
-          setShowRoute(true)
-          map.flyTo({
-            center: [found.longitude as number, found.latitude as number],
-            zoom: Math.max(map.getZoom(), 13),
-            duration: 650,
-          })
-        }
-      })
+      const marker = new maplibregl.Marker({ element: el })
+        .setLngLat([rec.longitude as number, rec.latitude as number])
+        .addTo(map)
+      markersRef.current.push(marker)
+    })
 
-      map.on('mouseenter', 'fleet-clusters', () => {
-        map.getCanvas().style.cursor = 'pointer'
-      })
-      map.on('mouseleave', 'fleet-clusters', () => {
-        map.getCanvas().style.cursor = ''
-      })
-      map.on('mouseenter', 'fleet-unclustered', () => {
-        map.getCanvas().style.cursor = 'pointer'
-      })
-      map.on('mouseleave', 'fleet-unclustered', () => {
-        map.getCanvas().style.cursor = ''
-      })
+    return () => {
+      markersRef.current.forEach((m) => m.remove())
+      markersRef.current = []
     }
-
-    if (map.isStyleLoaded()) {
-      syncClusters()
-    } else {
-      map.once('styledata', syncClusters)
-    }
-  }, [plottedRecords, baseStyle, is3D])
+  }, [plottedRecords, selected])
 
   // Render real device GPS marker + accuracy circle + straight-line route to selected marker
   useEffect(() => {
