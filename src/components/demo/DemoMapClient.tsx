@@ -600,7 +600,7 @@ export function DemoMapClient() {
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
         <div className="flex flex-wrap items-center gap-3">
           <span className="font-medium text-stone-600">
-            GPS Status: <b className={GPS_LABELS[gpsState].color}>{GPS_LABELS[gpsState].label}</b>
+            {t('map.gpsStatus')}: <b className={GPS_LABELS[gpsState].color}>{GPS_LABELS[gpsState].label}</b>
           </span>
           {devicePos && (
             <span className="font-mono text-[11px] text-stone-700">
@@ -696,17 +696,17 @@ export function DemoMapClient() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search tractor, farmer, booking…"
+              placeholder={t('map.searchPlaceholder')}
               className="w-full rounded-xl border border-stone-300 bg-white py-2 pl-8 pr-3 text-xs text-stone-900 placeholder:text-stone-400 focus:border-emerald-600 focus:outline-none"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-1.5 text-[11px]">
             {[
-              { key: 'equipment' as const, label: 'Equipment', icon: Tractor },
-              { key: 'operator' as const, label: 'Operators', icon: HardHat },
-              { key: 'farmer' as const, label: 'Farmers', icon: Users },
-              { key: 'booking' as const, label: 'Bookings', icon: Calendar },
+              { key: 'equipment' as const, label: t('nav.equipment'), icon: Tractor },
+              { key: 'operator' as const, label: t('nav.operators'), icon: HardHat },
+              { key: 'farmer' as const, label: t('nav.farmers'), icon: Users },
+              { key: 'booking' as const, label: t('nav.bookings'), icon: Calendar },
             ].map(({ key, label, icon: Icon }) => (
               <button
                 key={key}

@@ -420,29 +420,41 @@ export function PillNavTabs({
 
 export function RiseTitle({ text }: { text: string }) {
   const words = text.split(' ')
+  const hasComplexScript = /[^\x00-\x7F]/.test(text)
   let n = 0
   return (
     <h1
       aria-label={text}
-      className="text-[26px] font-semibold leading-[1.08] tracking-[-0.025em] sm:text-[32px]"
+      className="text-[26px] font-semibold leading-[1.2] tracking-[-0.02em] sm:text-[32px]"
     >
       {words.map((w, wi) => (
         <span key={`${text}-${wi}`} aria-hidden="true">
-          <span className="inline-block overflow-hidden pb-[.08em] align-top -mb-[.08em]">
-            {[...w].map((c, ci) => {
-              const d = n++ * 0.018
-              return (
-                <motion.span
-                  key={ci}
-                  className="inline-block"
-                  initial={{ y: '110%' }}
-                  animate={{ y: 0 }}
-                  transition={{ duration: 0.72, ease: EXPO, delay: d }}
-                >
-                  {c}
-                </motion.span>
-              )
-            })}
+          <span className="inline-block overflow-hidden pb-[.14em] align-top -mb-[.14em]">
+            {hasComplexScript ? (
+              <motion.span
+                className="inline-block"
+                initial={{ y: '110%' }}
+                animate={{ y: 0 }}
+                transition={{ duration: 0.65, ease: EXPO, delay: wi * 0.06 }}
+              >
+                {w}
+              </motion.span>
+            ) : (
+              [...w].map((c, ci) => {
+                const d = n++ * 0.018
+                return (
+                  <motion.span
+                    key={ci}
+                    className="inline-block"
+                    initial={{ y: '110%' }}
+                    animate={{ y: 0 }}
+                    transition={{ duration: 0.72, ease: EXPO, delay: d }}
+                  >
+                    {c}
+                  </motion.span>
+                )
+              })
+            )}
           </span>
           {wi < words.length - 1 ? ' ' : null}
         </span>
