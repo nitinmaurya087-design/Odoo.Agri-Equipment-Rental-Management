@@ -2,40 +2,63 @@
 
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import {
-  LayoutDashboard,
-  Users,
   Tractor,
-  CalendarCheck,
-  HardHat,
-  ReceiptIndianRupee,
-  Wrench,
-  BarChart3,
   Settings,
-  Menu,
-  X,
-  RotateCcw,
-  LogIn,
-  HelpCircle,
   Bell,
+  Sun,
+  Moon,
+  RotateCcw,
+  HelpCircle,
+  Palette,
+  LogIn,
+  MoreHorizontal,
+  X,
   ArrowRight,
+  LayoutGrid,
+  CalendarCheck,
   ShieldAlert,
 } from 'lucide-react'
 import { useDemo } from '@/components/demo/DemoContext'
 import { DemoModal, ToastBanner } from '@/components/demo/DemoUI'
+import {
+  CORBEL_STYLE,
+  EXPO,
+  BACK,
+  Odometer,
+  PillNavTabs,
+  RiseTitle,
+  type CorbelPalette,
+  type CorbelTheme,
+  type PillNavItem,
+} from '@/components/demo/CorbelPrimitives'
 
-const NAV_ITEMS = [
-  { href: '/demo', label: 'Overview', icon: LayoutDashboard },
-  { href: '/demo/farmers', label: 'Farmers', icon: Users },
-  { href: '/demo/equipment', label: 'Equipment', icon: Tractor },
-  { href: '/demo/bookings', label: 'Bookings', icon: CalendarCheck },
-  { href: '/demo/operators', label: 'Operators & Jobs', icon: HardHat },
-  { href: '/demo/billing', label: 'Billing & Payments', icon: ReceiptIndianRupee },
-  { href: '/demo/maintenance', label: 'Maintenance', icon: Wrench },
-  { href: '/demo/reports', label: 'Reports', icon: BarChart3 },
-  { href: '/demo/settings', label: 'Settings', icon: Settings },
+const PRIMARY_TABS: PillNavItem[] = [
+  { href: '/demo', label: 'Overview' },
+  { href: '/demo/bookings', label: 'Bookings' },
+  { href: '/demo/equipment', label: 'Equipment' },
+  { href: '/demo/farmers', label: 'Farmers' },
+  { href: '/demo/operators', label: 'Operators' },
+  { href: '/demo/billing', label: 'Billing' },
+  { href: '/demo/maintenance', label: 'Maintenance' },
+  { href: '/demo/reports', label: 'Reports' },
 ]
+
+const PAGE_TITLES: Record<string, string> = {
+  '/demo': 'Dashboard',
+  '/demo/farmers': 'Farmers',
+  '/demo/equipment': 'Equipment',
+  '/demo/bookings': 'Bookings',
+  '/demo/operators': 'Operators & Jobs',
+  '/demo/billing': 'Billing & Payments',
+  '/demo/maintenance': 'Maintenance',
+  '/demo/reports': 'Reports',
+  '/demo/settings': 'Settings',
+}
+
+const PALETTES: CorbelPalette[] = ['sage', 'mono', 'pastel', 'ocean']
 
 const WORKFLOW_STEPS = [
   { step: '1', title: 'Register Farmer', desc: 'Store village, mobile, land size in acres/bigha, and crop details.' },
@@ -48,264 +71,377 @@ const WORKFLOW_STEPS = [
 
 export function DemoShell({ children }: { children: ReactNode }) {
   const pathname = usePathname()
-  const { resetDemoData, toast, clearToast, activities } = useDemo()
-  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const router = useRouter()
+  const { resetDemoData, toast, clearToast, activities, bookings, equipment } = useDemo()
+
+  const [theme, setTheme] = useState<CorbelTheme>('light')
+  const [palette, setPalette] = useState<CorbelPalette>('sage')
+  const [bellOpen, setBellOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
   const [workflowOpen, setWorkflowOpen] = useState(false)
-  const [notifOpen, setNotifOpen] = useState(false)
+
+  const activeBookingsCount = bookings.filter(
+    (b) => b.status === 'Confirmed' || b.status === 'In Progress' || b.status === 'Pending'
+  ).length
+  const liveFleet = equipment.filter((e) => e.status === 'Booked').length + activeBookingsCount
+
+  const tabsWithCounts = PRIMARY_TABS.map((t) =>
+    t.href === '/demo/bookings' ? { ...t, count: activeBookingsCount } : t
+  )
+
+  const activeHref =
+    PRIMARY_TABS.find((t) => (t.href === '/demo' ? pathname === '/demo' : pathname.startsWith(t.href)))?.href ||
+    '/demo'
+
+  const pageTitle = PAGE_TITLES[pathname] || 'Dashboard'
+
+  function cyclePalette() {
+    setPalette((curr) => {
+      const idx = PALETTES.indexOf(curr)
+      return PALETTES[(idx + 1) % PALETTES.length]
+    })
+  }
 
   return (
-    <div className="min-h-screen bg-[#f4f7f5] text-slate-900 flex flex-col">
-      {/* Explicit DEMO MODE Banner */}
-      <div className="sticky top-0 z-40 border-b border-emerald-700/20 bg-emerald-900 text-white">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs sm:px-6">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-400 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-950">
-              <ShieldAlert className="h-3 w-3" />
-              DEMO MODE — Sample Data
-            </span>
-            <span className="hidden sm:inline text-emerald-100 truncate">
-              Interactive preview using clearly labelled sample Indian agri-rental records. No live database is modified.
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setWorkflowOpen(true)}
-              className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-white/20 transition"
-            >
-              <HelpCircle className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">How It Works</span>
-            </button>
-            <button
-              type="button"
-              onClick={resetDemoData}
-              className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-white/20 transition"
-              title="Reset sample data"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Reset</span>
-            </button>
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-50 transition"
-            >
-              <LogIn className="h-3.5 w-3.5" />
-              Sign In
-            </Link>
-          </div>
+    <MotionConfig reducedMotion="user">
+      <div
+        data-theme={theme}
+        data-palette={palette}
+        className="cb relative isolate min-h-screen w-full overflow-x-clip"
+      >
+        <style>{CORBEL_STYLE}</style>
+        <div className="cb-mesh pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
+          <i />
+          <i />
+          <i />
         </div>
-      </div>
 
-      <div className="flex flex-1 min-h-0">
-        {/* Desktop Sidebar */}
-        <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:shrink-0 border-r border-slate-200 bg-white">
-          <div className="flex h-16 items-center gap-2.5 border-b border-slate-100 px-5">
-            <Link href="/" className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm">
-                <Tractor className="h-5 w-5" />
-              </div>
-              <div className="leading-tight">
-                <p className="text-sm font-bold text-slate-900">
-                  KrishiFleet <span className="text-emerald-600">OS</span>
-                </p>
-                <p className="text-[11px] text-slate-500">Dharti Agri Rentals</p>
-              </div>
-            </Link>
-          </div>
+        <div className="relative mx-auto flex min-h-screen w-full max-w-[100rem] flex-col">
+          {/* Floating Pill Dock: left on lg+, bottom on mobile */}
+          <div className="fixed inset-x-0 bottom-[max(12px,env(safe-area-inset-bottom))] z-40 flex justify-center lg:bottom-0 lg:left-5 lg:right-auto lg:top-0 lg:items-center">
+            <motion.nav
+              aria-label="Tools and settings"
+              className="relative flex items-center gap-1 rounded-full bg-[var(--cb-dock)] p-1.5 text-[var(--cb-on-dock)] shadow-[0_20px_40px_-18px_rgba(10,20,30,.5)] lg:flex-col lg:p-2"
+              initial={{ opacity: 0, scale: 0.92 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.65, ease: EXPO, delay: 0.08 }}
+            >
+              <Link
+                href="/demo"
+                aria-label="Dashboard"
+                aria-current={pathname === '/demo' ? 'page' : undefined}
+                className="cb-dock-btn lg:hidden"
+              >
+                <LayoutGrid size={18} />
+              </Link>
+              <Link
+                href="/demo/bookings"
+                aria-label="Bookings"
+                aria-current={pathname.startsWith('/demo/bookings') ? 'page' : undefined}
+                className="cb-dock-btn lg:hidden"
+              >
+                <CalendarCheck size={18} />
+                {activeBookingsCount > 0 && (
+                  <span className="absolute right-0.5 top-0.5 h-[16px] min-w-[16px] rounded-full bg-[var(--cb-coral)] px-1 text-center text-[10px] font-bold leading-[16px] text-[#14202a]">
+                    {activeBookingsCount}
+                  </span>
+                )}
+              </Link>
 
-          <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-            <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-              Operations Platform
-            </p>
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon
-              const active =
-                item.href === '/demo' ? pathname === '/demo' : pathname.startsWith(item.href)
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-                    active
-                      ? 'bg-emerald-50 text-emerald-700 shadow-2xs ring-1 ring-emerald-200/70'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                  }`}
-                >
-                  <Icon className={`h-4 w-4 ${active ? 'text-emerald-600' : 'text-slate-400'}`} />
-                  {item.label}
-                </Link>
-              )
-            })}
-          </nav>
-
-          <div className="border-t border-slate-100 p-4 space-y-3">
-            <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3">
-              <p className="text-xs font-semibold text-emerald-900">Presentation Guide</p>
-              <p className="mt-1 text-[11px] text-emerald-700 leading-relaxed">
-                Explore all 8 core modules with realistic sample data before connecting live Neon credentials.
-              </p>
+              <Link
+                href="/demo/settings"
+                aria-label="Settings"
+                aria-current={pathname.startsWith('/demo/settings') ? 'page' : undefined}
+                className="cb-dock-btn max-lg:hidden"
+              >
+                <Settings size={18} />
+                <span className="cb-tipr">Settings</span>
+              </Link>
               <button
                 type="button"
                 onClick={() => setWorkflowOpen(true)}
-                className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 hover:underline"
+                aria-label="How KrishiFleet Works"
+                className="cb-dock-btn max-lg:hidden"
               >
-                View Workflow <ArrowRight className="h-3 w-3" />
+                <HelpCircle size={18} />
+                <span className="cb-tipr">How It Works</span>
               </button>
-            </div>
-            <Link
-              href="/"
-              className="block rounded-xl border border-slate-200 px-3 py-2 text-center text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-            >
-              ← Back to Website
-            </Link>
-          </div>
-        </aside>
-
-        {/* Mobile Drawer */}
-        {sidebarOpen && (
-          <div className="fixed inset-0 z-50 flex lg:hidden">
-            <div
-              className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
-              onClick={() => setSidebarOpen(false)}
-            />
-            <aside className="relative flex w-72 max-w-[85vw] flex-col bg-white shadow-2xl">
-              <div className="flex h-16 items-center justify-between border-b border-slate-100 px-5">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-600 text-white">
-                    <Tractor className="h-4 w-4" />
-                  </div>
-                  <span className="text-sm font-bold text-slate-900">
-                    KrishiFleet <span className="text-emerald-600">OS</span>
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSidebarOpen(false)}
-                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-                  aria-label="Close navigation"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-              <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-                {NAV_ITEMS.map((item) => {
-                  const Icon = item.icon
-                  const active =
-                    item.href === '/demo' ? pathname === '/demo' : pathname.startsWith(item.href)
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setSidebarOpen(false)}
-                      className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-                        active
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                      }`}
-                    >
-                      <Icon className={`h-4 w-4 ${active ? 'text-emerald-600' : 'text-slate-400'}`} />
-                      {item.label}
-                    </Link>
-                  )
-                })}
-              </nav>
-            </aside>
-          </div>
-        )}
-
-        {/* Main Content */}
-        <div className="flex flex-1 flex-col min-w-0">
-          <header className="flex h-14 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 sm:px-6">
-            <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => setSidebarOpen(true)}
-                className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 lg:hidden"
-                aria-label="Open navigation"
+                onClick={resetDemoData}
+                aria-label="Reset sample data"
+                className="cb-dock-btn max-lg:hidden"
               >
-                <Menu className="h-5 w-5" />
+                <RotateCcw size={18} />
+                <span className="cb-tipr">Reset Demo Data</span>
               </button>
-              <span className="text-xs font-medium text-slate-500">
-                Dharti Agri Rentals · <span className="text-emerald-700 font-semibold">Interactive Demo</span>
-              </span>
-            </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setBellOpen(false)
+                  setMoreOpen((v) => !v)
+                }}
+                aria-label="More pages"
+                aria-expanded={moreOpen}
+                className="cb-dock-btn lg:hidden"
+              >
+                <MoreHorizontal size={18} />
+              </button>
 
-            <div className="flex items-center gap-2.5">
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setNotifOpen((v) => !v)}
-                  className="relative rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
-                  aria-label="Notifications"
-                >
-                  <Bell className="h-4 w-4" />
-                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-emerald-500" />
-                </button>
-                {notifOpen && (
-                  <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                      <p className="text-xs font-semibold text-slate-900">Recent Sample Alerts</p>
-                      <button
-                        type="button"
-                        onClick={() => setNotifOpen(false)}
-                        className="text-[11px] text-slate-500 hover:text-slate-700"
-                      >
-                        Close
-                      </button>
-                    </div>
-                    <div className="mt-2 space-y-2 max-h-60 overflow-y-auto">
-                      {activities.slice(0, 4).map((act) => (
-                        <div key={act.id} className="rounded-xl bg-slate-50 p-2.5">
-                          <p className="text-xs font-semibold text-slate-800">{act.title}</p>
-                          <p className="mt-0.5 text-[11px] text-slate-500">{act.detail}</p>
-                        </div>
-                      ))}
-                    </div>
+              <span className="mx-1 my-2 w-px bg-white/15 lg:mx-2.5 lg:my-1 lg:h-px lg:w-auto" aria-hidden="true" />
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false)
+                  setBellOpen((v) => !v)
+                }}
+                aria-label="Notifications"
+                aria-expanded={bellOpen}
+                className="cb-dock-btn"
+              >
+                <Bell size={18} />
+                <span className="absolute right-[11px] top-[10px] h-2 w-2 rounded-full bg-[var(--cb-down)] shadow-[0_0_0_2px_var(--cb-dock)]" />
+                <span className="cb-tipr">Notifications</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={cyclePalette}
+                aria-label={`Change palette (${palette})`}
+                className="cb-dock-btn"
+              >
+                <Palette size={18} />
+                <span className="cb-tipr capitalize">Palette: {palette}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+                aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                className="cb-dock-btn"
+              >
+                {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+                <span className="cb-tipr">{theme === 'dark' ? 'Light theme' : 'Dark theme'}</span>
+              </button>
+
+              {/* Notifications Popover */}
+              <AnimatePresence>
+                {bellOpen && (
+                  <div className="absolute bottom-[calc(100%+12px)] left-1/2 w-[min(340px,calc(100vw-24px))] -translate-x-1/2 lg:bottom-auto lg:left-[calc(100%+14px)] lg:top-1/2 lg:translate-x-0 lg:-translate-y-1/2">
+                    <motion.div
+                      role="dialog"
+                      aria-label="Notifications"
+                      className="cb-float overflow-hidden rounded-[22px] text-[var(--cb-text)]"
+                      initial={{ opacity: 0, scale: 0.95, y: 8 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.96, y: 4 }}
+                      transition={{ duration: 0.25, ease: BACK }}
+                    >
+                      <div className="flex items-center justify-between border-b border-[var(--cb-line)] px-4 py-3">
+                        <b className="text-sm font-bold">Sample Alerts</b>
+                        <button
+                          type="button"
+                          onClick={() => setBellOpen(false)}
+                          className="text-xs font-semibold text-[var(--cb-primary-ink)] hover:underline"
+                        >
+                          Close
+                        </button>
+                      </div>
+                      <ul className="divide-y divide-[var(--cb-line)]">
+                        {activities.slice(0, 4).map((act) => (
+                          <li key={act.id} className="px-4 py-3">
+                            <p className="text-xs font-semibold">{act.title}</p>
+                            <p className="mt-0.5 text-[11px] cb-faint">{act.detail}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    </motion.div>
                   </div>
                 )}
-              </div>
+              </AnimatePresence>
+            </motion.nav>
+          </div>
 
-              <div className="hidden sm:flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5">
-                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-[10px] font-bold text-white">
-                  DA
-                </div>
-                <div className="leading-none">
-                  <p className="text-xs font-semibold text-slate-800">Demo Admin</p>
-                  <p className="text-[10px] text-slate-500">Read-Only Preview</p>
-                </div>
+          {/* Top Bar */}
+          <motion.header
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 pb-3 pt-4 sm:px-6 lg:grid-cols-[auto_1fr_auto] lg:gap-4 lg:pb-4 lg:pl-[96px] lg:pr-7 lg:pt-5"
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: EXPO }}
+          >
+            <Link href="/demo" className="inline-flex min-w-0 items-center gap-2.5 rounded-[14px]">
+              <span className="grid h-10 w-10 flex-none place-items-center rounded-[13px] bg-[var(--cb-pill)] text-[var(--cb-on-pill)]">
+                <Tractor className="h-5 w-5" />
+              </span>
+              <span className="grid min-w-0 leading-[1.2]">
+                <b className="truncate text-[16px] font-bold tracking-[-0.02em]">
+                  KrishiFleet <span className="opacity-70">OS</span>
+                </b>
+                <small className="cb-muted whitespace-nowrap text-[11px] max-xl:hidden">
+                  Dharti Agri Rentals
+                </small>
+              </span>
+            </Link>
+
+            <div className="hidden min-w-0 justify-self-center lg:block">
+              <PillNavTabs
+                label="Primary"
+                items={tabsWithCounts}
+                activeHref={activeHref}
+                onSelect={(href) => router.push(href)}
+              />
+            </div>
+
+            <div className="flex items-center gap-2 justify-self-end">
+              <span
+                className="inline-flex items-center gap-1 rounded-full bg-amber-300/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-950 shadow-xs"
+                title="Interactive preview using clearly labelled sample data. No live database is modified."
+              >
+                <ShieldAlert className="h-3 w-3" />
+                <span className="hidden sm:inline">DEMO MODE — Sample Data</span>
+                <span className="sm:hidden">DEMO</span>
+              </span>
+              <Link
+                href="/login"
+                className="cb-btn h-9 px-3 text-xs hidden sm:inline-flex"
+              >
+                <LogIn size={14} />
+                Sign In
+              </Link>
+              <Link
+                href="/demo/settings"
+                className="grid h-9 w-9 place-items-center rounded-full bg-[var(--cb-glass-2)] text-xs font-bold shadow-[inset_0_0_0_1px_var(--cb-rim)]"
+                title="Demo Admin Settings"
+              >
+                DA
+              </Link>
+            </div>
+          </motion.header>
+
+          {/* Main Area */}
+          <main className="min-w-0 flex-1 px-4 pb-28 sm:px-6 lg:pb-10 lg:pl-[96px] lg:pr-7">
+            {/* Page Heading + Live Fleet Odometer */}
+            <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-2.5">
+              <RiseTitle key={pathname} text={pageTitle} />
+              <div
+                className="ml-auto inline-flex h-[34px] items-center gap-2 rounded-full bg-[var(--cb-mint)] pl-3 pr-3.5 text-[13px] font-semibold text-[#14202a]"
+                title="Live booked units and active dispatches in sample data"
+              >
+                <span className="cb-ping relative h-[7px] w-[7px] rounded-full bg-current" aria-hidden="true" />
+                <Odometer value={liveFleet} />
+                <span className="font-medium max-sm:hidden">active now</span>
               </div>
             </div>
-          </header>
 
-          <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
             {children}
           </main>
         </div>
-      </div>
 
-      {/* How It Works Modal */}
-      <DemoModal
-        open={workflowOpen}
-        title="How KrishiFleet OS Works"
-        subtitle="End-to-end agricultural equipment rental workflow"
-        onClose={() => setWorkflowOpen(false)}
-      >
-        <div className="space-y-3">
-          {WORKFLOW_STEPS.map((s) => (
-            <div key={s.step} className="flex items-start gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3">
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">
-                {s.step}
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-slate-900">{s.title}</p>
-                <p className="mt-0.5 text-xs text-slate-600">{s.desc}</p>
-              </div>
+        {/* Mobile More Sheet */}
+        <AnimatePresence>
+          {moreOpen && (
+            <div className="fixed inset-0 z-50 lg:hidden">
+              <motion.div
+                className="absolute inset-0 bg-black/35 backdrop-blur-xs"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setMoreOpen(false)}
+              />
+              <motion.div
+                className="cb-float absolute inset-x-3 bottom-20 rounded-[24px] p-5 text-[var(--cb-text)]"
+                initial={{ opacity: 0, y: 24 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 20 }}
+                transition={{ duration: 0.3, ease: EXPO }}
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <b className="text-sm font-bold">All Modules</b>
+                  <button
+                    type="button"
+                    onClick={() => setMoreOpen(false)}
+                    className="rounded-full p-1.5 hover:bg-[var(--cb-well)]"
+                    aria-label="Close"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    ...PRIMARY_TABS,
+                    { href: '/demo/settings', label: 'Settings' },
+                  ].map((item) => (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMoreOpen(false)}
+                      className={`rounded-xl px-3.5 py-2.5 text-xs font-semibold transition ${
+                        pathname === item.href
+                          ? 'bg-[var(--cb-pill)] text-[var(--cb-on-pill)]'
+                          : 'bg-[var(--cb-well)] hover:opacity-80'
+                      }`}
+                    >
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
+                <div className="mt-4 flex gap-2 border-t border-[var(--cb-line)] pt-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreOpen(false)
+                      setWorkflowOpen(true)
+                    }}
+                    className="cb-btn h-9 flex-1 text-xs"
+                  >
+                    How It Works
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetDemoData()
+                      setMoreOpen(false)
+                    }}
+                    className="cb-btn h-9 flex-1 text-xs"
+                  >
+                    Reset Demo
+                  </button>
+                </div>
+              </motion.div>
             </div>
-          ))}
-        </div>
-      </DemoModal>
+          )}
+        </AnimatePresence>
 
-      <ToastBanner message={toast} onClose={clearToast} />
-    </div>
+        {/* How It Works Modal */}
+        <DemoModal
+          open={workflowOpen}
+          title="How KrishiFleet OS Works"
+          subtitle="End-to-end agricultural equipment rental workflow"
+          onClose={() => setWorkflowOpen(false)}
+        >
+          <div className="space-y-3">
+            {WORKFLOW_STEPS.map((s) => (
+              <div key={s.step} className="flex items-start gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3 text-slate-900">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-xs font-bold text-white">
+                  {s.step}
+                </div>
+                <div>
+                  <p className="text-xs font-semibold">{s.title}</p>
+                  <p className="mt-0.5 text-xs text-slate-600">{s.desc}</p>
+                </div>
+              </div>
+            ))}
+            <div className="pt-2 text-right">
+              <Link href="/" className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline">
+                Back to Public Website <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </div>
+        </DemoModal>
+
+        <ToastBanner message={toast} onClose={clearToast} />
+      </div>
+    </MotionConfig>
   )
 }
