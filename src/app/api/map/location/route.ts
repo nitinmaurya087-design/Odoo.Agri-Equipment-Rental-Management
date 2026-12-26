@@ -3,20 +3,30 @@ import { z } from 'zod'
 import { requireAuth } from '@/lib/api/auth'
 import { withTransaction } from '@/lib/db'
 
+const PRIVILEGED_ROLES = new Set(['admin', 'super_admin', 'manager', 'staff', 'dispatcher'])
+
 const updateSchema = z.object({
   operator_id: z.string().uuid(),
   equipment_id: z.string().uuid().optional().nullable(),
   job_id: z.string().uuid().optional().nullable(),
   action: z.enum(['update', 'start', 'stop']).default('update'),
   tracking_consent: z.boolean().optional(),
-  latitude: z.number().min(-90).max(90).optional(),
-  longitude: z.number().min(-180).max(180).optional(),
-  accuracy_m: z.number().min(0).max(50000).optional(),
+  latitude: z.number().finite().min(-90).max(90).optional(),
+  longitude: z.number().finite().min(-180).max(180).optional(),
+  accuracy_m: z.number().finite().min(0).max(50000).optional(),
 })
 
 export async function POST(request: Request) {
   const { user, errorResponse } = await requireAuth()
   if (errorResponse || !user) return errorResponse!
+
+  const userRole = String((user as { role?: string }).role || '').toLowerCase()
+  if (!PRIVILEGED_ROLES.has(userRole)) {
+    return NextResponse.json(
+      { error: 'Forbidden: insufficient permissions to update operator location.' },
+      { status: 403 }
+    )
+  }
 
   const parsed = updateSchema.safeParse(await request.json())
   if (!parsed.success) {

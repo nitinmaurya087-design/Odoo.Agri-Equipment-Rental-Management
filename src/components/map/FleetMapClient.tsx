@@ -140,8 +140,42 @@ export function FleetMapClient() {
     longitude: number
     accuracy: number
     updatedAt: string
+    source: 'live' | 'last_known'
   } | null>(null)
   const [tracking, setTracking] = useState(false)
+  const [selectedOperatorId, setSelectedOperatorId] = useState<string>('')
+  const [syncStatus, setSyncStatus] = useState<string | null>(null)
+  const hasCenteredOnLiveFixRef = useRef(false)
+
+  const isValidCoords = (lat: number, lng: number) =>
+    Number.isFinite(lat) && lat >= -90 && lat <= 90 && Number.isFinite(lng) && lng >= -180 && lng <= 180
+
+  const persistOperatorLocation = useCallback(
+    async (
+      operatorId: string,
+      payload:
+        | { action: 'update'; latitude: number; longitude: number; accuracy_m: number }
+        | { action: 'stop' }
+    ) => {
+      try {
+        const res = await fetch('/api/map/location', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ operator_id: operatorId, ...payload }),
+        })
+        if (!res.ok) {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null
+          setSyncStatus(body?.error || 'Failed to sync location to database.')
+          return
+        }
+        setSyncStatus(payload.action === 'stop' ? 'Tracking stopped & synced.' : 'Synced to PostgreSQL.')
+      } catch {
+        setSyncStatus('Network error while syncing GPS location.')
+      }
+    },
+    []
+  )
 
   const fetchLocations = useCallback(async () => {
     setLoading(true)
@@ -294,18 +328,31 @@ export function FleetMapClient() {
 
       // Device marker
       if (devicePos) {
+        const labelText =
+          devicePos.source === 'live'
+            ? 'Your live GPS location'
+            : 'Last known browser GPS location'
         if (!userMarkerRef.current) {
           const dot = document.createElement('div')
-          dot.style.width = '16px'
-          dot.style.height = '16px'
+          dot.title = labelText
+          dot.setAttribute('aria-label', labelText)
+          dot.style.width = '18px'
+          dot.style.height = '18px'
           dot.style.borderRadius = '9999px'
-          dot.style.backgroundColor = '#2563eb'
+          dot.style.backgroundColor = devicePos.source === 'live' ? '#2563eb' : '#64748b'
           dot.style.border = '3px solid #ffffff'
-          dot.style.boxShadow = '0 0 0 6px rgba(37,99,235,0.28)'
+          dot.style.boxShadow =
+            devicePos.source === 'live'
+              ? '0 0 0 7px rgba(37,99,235,0.32), 0 4px 12px rgba(0,0,0,0.4)'
+              : '0 0 0 5px rgba(100,116,139,0.28)'
           userMarkerRef.current = new maplibregl.Marker({ element: dot })
             .setLngLat([devicePos.longitude, devicePos.latitude])
             .addTo(map)
         } else {
+          const el = userMarkerRef.current.getElement()
+          el.title = labelText
+          el.setAttribute('aria-label', labelText)
+          el.style.backgroundColor = devicePos.source === 'live' ? '#2563eb' : '#64748b'
           userMarkerRef.current.setLngLat([devicePos.longitude, devicePos.latitude])
         }
 
@@ -376,6 +423,25 @@ export function FleetMapClient() {
     }
   }, [devicePos, selected, showRoute, baseStyle, is3D])
 
+  const formatGeoError = (err: GeolocationPositionError) => {
+    if (err.code === err.PERMISSION_DENIED) {
+      return {
+        state: 'denied' as GpsState,
+        message: 'Location permission denied. Enable location access in your browser settings.',
+      }
+    }
+    if (err.code === err.TIMEOUT) {
+      return {
+        state: 'unavailable' as GpsState,
+        message: 'GPS request timed out. Try moving outdoors or retrying.',
+      }
+    }
+    return {
+      state: 'unavailable' as GpsState,
+      message: 'Device location is currently unavailable.',
+    }
+  }
+
   const handleLocateOnce = useCallback(() => {
     setGpsError(null)
     if (typeof window === 'undefined' || !navigator.geolocation) {
@@ -385,18 +451,25 @@ export function FleetMapClient() {
     }
     if (!window.isSecureContext) {
       setGpsState('unavailable')
-      setGpsError('Device GPS requires HTTPS in production.')
+      setGpsError('Device GPS requires HTTPS (or localhost).')
       return
     }
 
     setGpsState('connecting')
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        const { latitude, longitude, accuracy } = pos.coords
+        if (!isValidCoords(latitude, longitude)) {
+          setGpsState('unavailable')
+          setGpsError('Browser returned invalid GPS coordinates.')
+          return
+        }
         const next = {
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          accuracy: pos.coords.accuracy,
+          latitude,
+          longitude,
+          accuracy: Number.isFinite(accuracy) ? accuracy : 0,
           updatedAt: new Date(pos.timestamp).toLocaleTimeString('en-IN'),
+          source: 'live' as const,
         }
         setDevicePos(next)
         setGpsState('active')
@@ -405,42 +478,74 @@ export function FleetMapClient() {
           zoom: 14,
           duration: 850,
         })
+        if (selectedOperatorId) {
+          void persistOperatorLocation(selectedOperatorId, {
+            action: 'update',
+            latitude: next.latitude,
+            longitude: next.longitude,
+            accuracy_m: next.accuracy,
+          })
+        }
       },
       (err) => {
-        if (err.code === err.PERMISSION_DENIED) {
-          setGpsState('denied')
-          setGpsError('Location permission denied. Enable location access in your browser settings.')
-        } else if (err.code === err.TIMEOUT) {
-          setGpsState('unavailable')
-          setGpsError('GPS request timed out. Try moving outdoors or retrying.')
-        } else {
-          setGpsState('unavailable')
-          setGpsError('Device location is currently unavailable.')
-        }
+        const { state, message } = formatGeoError(err)
+        setGpsState(state)
+        setGpsError(message)
       },
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
     )
-  }, [])
+  }, [persistOperatorLocation, selectedOperatorId])
 
   const startTracking = useCallback(() => {
     setGpsError(null)
-    if (!navigator.geolocation) {
+    setSyncStatus(null)
+    if (typeof window === 'undefined' || !navigator.geolocation) {
       setGpsState('unavailable')
       setGpsError('Geolocation is not supported by this browser.')
       return
     }
+    if (!window.isSecureContext) {
+      setGpsState('unavailable')
+      setGpsError('Live GPS tracking requires HTTPS (or localhost).')
+      return
+    }
     if (watchIdRef.current !== null) return
+    hasCenteredOnLiveFixRef.current = false
     setGpsState('connecting')
     setTracking(true)
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
-        setDevicePos({
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          accuracy: pos.coords.accuracy,
+        const { latitude, longitude, accuracy } = pos.coords
+        if (!isValidCoords(latitude, longitude)) {
+          setGpsState('unavailable')
+          setGpsError('Received invalid GPS coordinates from browser.')
+          return
+        }
+        const next = {
+          latitude,
+          longitude,
+          accuracy: Number.isFinite(accuracy) ? accuracy : 0,
           updatedAt: new Date(pos.timestamp).toLocaleTimeString('en-IN'),
-        })
+          source: 'live' as const,
+        }
+        setDevicePos(next)
         setGpsState('active')
+        if (!hasCenteredOnLiveFixRef.current) {
+          hasCenteredOnLiveFixRef.current = true
+          mapRef.current?.flyTo({
+            center: [next.longitude, next.latitude],
+            zoom: 14,
+            duration: 850,
+          })
+        }
+        if (selectedOperatorId) {
+          void persistOperatorLocation(selectedOperatorId, {
+            action: 'update',
+            latitude: next.latitude,
+            longitude: next.longitude,
+            accuracy_m: next.accuracy,
+          })
+        }
       },
       (err) => {
         setTracking(false)
@@ -448,12 +553,13 @@ export function FleetMapClient() {
           navigator.geolocation.clearWatch(watchIdRef.current)
           watchIdRef.current = null
         }
-        setGpsState(err.code === err.PERMISSION_DENIED ? 'denied' : 'unavailable')
-        setGpsError(err.message || 'Could not maintain live GPS tracking.')
+        const { state, message } = formatGeoError(err)
+        setGpsState(state)
+        setGpsError(message)
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
     )
-  }, [])
+  }, [persistOperatorLocation, selectedOperatorId])
 
   const stopTracking = useCallback(() => {
     if (watchIdRef.current !== null && navigator.geolocation) {
@@ -462,7 +568,11 @@ export function FleetMapClient() {
     }
     setTracking(false)
     setGpsState('stopped')
-  }, [])
+    setDevicePos((prev) => (prev ? { ...prev, source: 'last_known' } : null))
+    if (selectedOperatorId) {
+      void persistOperatorLocation(selectedOperatorId, { action: 'stop' })
+    }
+  }, [persistOperatorLocation, selectedOperatorId])
 
   useEffect(() => {
     return () => {
@@ -592,13 +702,34 @@ export function FleetMapClient() {
           </span>
           {devicePos && (
             <span className="font-mono text-[11px] text-slate-300">
+              <b className={devicePos.source === 'live' ? 'text-cyan-300 mr-1' : 'text-slate-400 mr-1'}>
+                [{devicePos.source === 'live' ? 'LIVE GPS' : 'LAST KNOWN'}]
+              </b>
               {devicePos.latitude.toFixed(5)}, {devicePos.longitude.toFixed(5)} (±{Math.round(devicePos.accuracy)}m) · {devicePos.updatedAt}
             </span>
           )}
+          {syncStatus && <span className="text-[11px] text-emerald-300">{syncStatus}</span>}
         </div>
-        <div className="text-[11px] text-slate-400">
-          Mapped: <b className="text-emerald-400">{plottedRecords.length}</b> · Without coords:{' '}
-          <b className="text-amber-300">{unmappedRecords.length}</b>
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+          <select
+            aria-label="Sync GPS to operator"
+            value={selectedOperatorId}
+            onChange={(e) => setSelectedOperatorId(e.target.value)}
+            className="rounded-lg border border-white/10 bg-[#0d1424] px-2 py-1 text-[11px] text-slate-200 focus:border-emerald-400 focus:outline-none"
+          >
+            <option value="">Browser-only GPS (no DB sync)</option>
+            {records
+              .filter((r) => r.kind === 'operator')
+              .map((op) => (
+                <option key={op.id} value={op.id}>
+                  Sync DB: {op.title}
+                </option>
+              ))}
+          </select>
+          <span>
+            Mapped: <b className="text-emerald-400">{plottedRecords.length}</b> · Without coords:{' '}
+            <b className="text-amber-300">{unmappedRecords.length}</b>
+          </span>
         </div>
       </div>
 

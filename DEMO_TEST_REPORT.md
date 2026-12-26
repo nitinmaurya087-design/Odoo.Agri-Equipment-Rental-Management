@@ -94,7 +94,7 @@ Executed in a single live run against `http://localhost:3000` + `krishifleet_loc
 
 - `npm run typecheck`: **PASS** (`0` errors)
 - `npm run lint`: **PASS** (`0` errors, `2` existing `<img>` warnings)
-- `npm test`: **PASS** (`10/10` test files, `42/42` tests — includes `jobs-lifecycle.test.ts`, `auth-security.test.ts`, `dashboard-metrics.test.ts`, and `i18n-invoice.test.ts` edge-case escaping/totals)
+- `npm test`: **PASS** (`11/11` test files, `45/45` tests — includes `gps-tracking.test.ts`, `jobs-lifecycle.test.ts`, `auth-security.test.ts`, `dashboard-metrics.test.ts`, and `i18n-invoice.test.ts`)
 - `npm run build`: **PASS** (`71/71` routes)
 
 ---
