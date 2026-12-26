@@ -5,7 +5,7 @@ import { getTrackingFreshness } from '@/lib/geo'
 
 export interface MapMarkerRecord {
   id: string
-  kind: 'equipment' | 'operator' | 'farmer' | 'job' | 'field'
+  kind: 'equipment' | 'operator' | 'farmer' | 'booking' | 'job' | 'field'
   title: string
   subtitle: string
   status: string
@@ -17,12 +17,17 @@ export interface MapMarkerRecord {
   href: string
 }
 
+const PRIVILEGED_ROLES = new Set(['admin', 'super_admin', 'manager', 'staff', 'dispatcher'])
+
 export async function GET() {
   const { user, errorResponse } = await requireAuth()
   if (errorResponse || !user) return errorResponse!
 
+  const userRole = String((user as { role?: string }).role || '').toLowerCase()
+  const canViewPrivateCoords = PRIVILEGED_ROLES.has(userRole)
+
   try {
-    const [equipRes, opRes, farmerRes, jobRes] = await Promise.all([
+    const [equipRes, opRes, farmerRes, bookingRes, jobRes] = await Promise.all([
       query<{
         id: string
         name: string
@@ -69,6 +74,29 @@ export async function GET() {
       ),
       query<{
         id: string
+        booking_code: string
+        status: string
+        farmer_name: string | null
+        equipment_name: string | null
+        latitude: number | null
+        longitude: number | null
+        start_datetime: string | null
+      }>(
+        `SELECT b.id, b.booking_code, b.status,
+                f.full_name AS farmer_name,
+                e.name AS equipment_name,
+                COALESCE(fl.latitude, f.latitude) AS latitude,
+                COALESCE(fl.longitude, f.longitude) AS longitude,
+                b.start_datetime
+         FROM bookings b
+         LEFT JOIN farmers f ON f.id = b.farmer_id
+         LEFT JOIN fields fl ON fl.id = b.field_id
+         LEFT JOIN equipment e ON e.id = b.equipment_id
+         ORDER BY b.created_at DESC
+         LIMIT 200`
+      ),
+      query<{
+        id: string
         job_code: string
         status: string
         latitude: number | null
@@ -95,29 +123,44 @@ export async function GET() {
         updated_at: e.location_updated_at,
         href: '/equipment',
       })),
-      ...opRes.rows.map((o) => ({
-        id: o.id,
-        kind: 'operator' as const,
-        title: o.full_name,
-        subtitle: o.tracking_consent ? 'Location sharing enabled' : 'Location sharing off',
-        status: o.status,
-        // Strictly enforce privacy: never return operator coordinates unless consent is enabled
-        latitude: o.tracking_consent ? o.latitude : null,
-        longitude: o.tracking_consent ? o.longitude : null,
-        accuracy_m: o.tracking_consent ? o.gps_accuracy_m : null,
-        updated_at: o.tracking_consent ? o.location_updated_at : null,
-        freshness: getTrackingFreshness(o.location_updated_at, o.tracking_consent),
-        href: '/operators',
-      })),
+      ...opRes.rows.map((o) => {
+        const allowCoords = o.tracking_consent && canViewPrivateCoords
+        return {
+          id: o.id,
+          kind: 'operator' as const,
+          title: o.full_name,
+          subtitle: o.tracking_consent ? 'Location sharing enabled' : 'Location sharing off',
+          status: o.status,
+          // Strictly enforce privacy: never return operator coordinates unless consent is enabled
+          latitude: allowCoords ? o.latitude : null,
+          longitude: allowCoords ? o.longitude : null,
+          accuracy_m: allowCoords ? o.gps_accuracy_m : null,
+          updated_at: allowCoords ? o.location_updated_at : null,
+          freshness: getTrackingFreshness(o.location_updated_at, o.tracking_consent),
+          href: '/operators',
+        }
+      }),
       ...farmerRes.rows.map((f) => ({
         id: f.id,
         kind: 'farmer' as const,
         title: f.full_name,
         subtitle: f.village_name || 'No village set',
         status: 'registered',
-        latitude: f.latitude,
-        longitude: f.longitude,
+        // Protect private customer coordinates for non-privileged roles
+        latitude: canViewPrivateCoords ? f.latitude : null,
+        longitude: canViewPrivateCoords ? f.longitude : null,
         href: '/farmers',
+      })),
+      ...bookingRes.rows.map((b) => ({
+        id: b.id,
+        kind: 'booking' as const,
+        title: b.booking_code,
+        subtitle: [b.equipment_name, b.farmer_name].filter(Boolean).join(' · ') || 'Booking',
+        status: b.status,
+        latitude: canViewPrivateCoords ? b.latitude : null,
+        longitude: canViewPrivateCoords ? b.longitude : null,
+        updated_at: b.start_datetime,
+        href: '/bookings',
       })),
       ...jobRes.rows.map((j) => ({
         id: j.id,
@@ -135,6 +178,7 @@ export async function GET() {
       data: markers,
       withCoordinates: markers.filter((m) => m.latitude !== null && m.longitude !== null).length,
       withoutCoordinates: markers.filter((m) => m.latitude === null || m.longitude === null).length,
+      privateCoordsVisible: canViewPrivateCoords,
     })
   } catch (err) {
     const msg = err instanceof Error ? err.message : ''

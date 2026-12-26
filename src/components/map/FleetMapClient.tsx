@@ -22,6 +22,9 @@ import {
   Square,
   Play,
   Compass,
+  Calendar,
+  Radio,
+  Route as RouteIcon,
 } from 'lucide-react'
 import {
   MAP_TILE_PROVIDERS,
@@ -91,6 +94,7 @@ const KIND_COLORS: Record<MapMarkerRecord['kind'], string> = {
   equipment: '#10b981',
   operator: '#06b6d4',
   farmer: '#f59e0b',
+  booking: '#f43f5e',
   job: '#8b5cf6',
   field: '#22c55e',
 }
@@ -118,6 +122,7 @@ export function FleetMapClient() {
     equipment: true,
     operator: true,
     farmer: true,
+    booking: true,
     job: true,
   })
 
@@ -125,6 +130,8 @@ export function FleetMapClient() {
   const [loading, setLoading] = useState(true)
   const [apiError, setApiError] = useState<string | null>(null)
   const [selected, setSelected] = useState<MapMarkerRecord | null>(null)
+  const [showRoute, setShowRoute] = useState(true)
+  const [autoRefresh, setAutoRefresh] = useState(false)
 
   const [gpsState, setGpsState] = useState<GpsState>('permission_required')
   const [gpsError, setGpsError] = useState<string | null>(null)
@@ -161,6 +168,15 @@ export function FleetMapClient() {
     }, 0)
     return () => clearTimeout(t)
   }, [fetchLocations])
+
+  // Secure polling fallback for fleet updates (30s interval when enabled)
+  useEffect(() => {
+    if (!autoRefresh) return
+    const id = setInterval(() => {
+      void fetchLocations()
+    }, 30_000)
+    return () => clearInterval(id)
+  }, [autoRefresh, fetchLocations])
 
   // Initialize MapLibre once
   useEffect(() => {
@@ -215,45 +231,142 @@ export function FleetMapClient() {
     () => filteredRecords.filter((r) => r.latitude !== null && r.longitude !== null),
     [filteredRecords]
   )
+  const plottedRecordsRef = useRef<MapMarkerRecord[]>(plottedRecords)
+  useEffect(() => {
+    plottedRecordsRef.current = plottedRecords
+  }, [plottedRecords])
   const unmappedRecords = useMemo(
     () => filteredRecords.filter((r) => r.latitude === null || r.longitude === null),
     [filteredRecords]
   )
 
-  // Render real database markers
+  // Render real database markers using native MapLibre GeoJSON clustering
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
 
-    markersRef.current.forEach((m) => m.remove())
-    markersRef.current = []
+    const syncClusters = () => {
+      if (!map.isStyleLoaded()) return
 
-    plottedRecords.forEach((rec) => {
-      const el = document.createElement('button')
-      el.type = 'button'
-      el.title = rec.title
-      el.style.width = '18px'
-      el.style.height = '18px'
-      el.style.borderRadius = '9999px'
-      el.style.backgroundColor = KIND_COLORS[rec.kind]
-      el.style.border = '2.5px solid #ffffff'
-      el.style.boxShadow = '0 4px 12px rgba(0,0,0,0.45)'
-      el.style.cursor = 'pointer'
-      el.addEventListener('click', () => {
-        setSelected(rec)
-        map.flyTo({
-          center: [rec.longitude as number, rec.latitude as number],
-          zoom: Math.max(map.getZoom(), 13),
-          duration: 700,
+      const geoData: GeoJSON.FeatureCollection = {
+        type: 'FeatureCollection',
+        features: plottedRecords.map((rec) => ({
+          type: 'Feature',
+          properties: {
+            id: rec.id,
+            kind: rec.kind,
+            title: rec.title,
+            color: KIND_COLORS[rec.kind],
+          },
+          geometry: {
+            type: 'Point',
+            coordinates: [rec.longitude as number, rec.latitude as number],
+          },
+        })),
+      }
+
+      const existing = map.getSource('fleet-markers') as maplibregl.GeoJSONSource | undefined
+      if (existing) {
+        existing.setData(geoData)
+        return
+      }
+
+      map.addSource('fleet-markers', {
+        type: 'geojson',
+        data: geoData,
+        cluster: true,
+        clusterMaxZoom: 14,
+        clusterRadius: 50,
+      })
+
+      map.addLayer({
+        id: 'fleet-clusters',
+        type: 'circle',
+        source: 'fleet-markers',
+        filter: ['has', 'point_count'],
+        paint: {
+          'circle-color': ['step', ['get', 'point_count'], '#10b981', 10, '#06b6d4', 30, '#8b5cf6'],
+          'circle-radius': ['step', ['get', 'point_count'], 16, 10, 21, 30, 26],
+          'circle-stroke-width': 2.5,
+          'circle-stroke-color': '#ffffff',
+        },
+      })
+
+      map.addLayer({
+        id: 'fleet-cluster-count',
+        type: 'symbol',
+        source: 'fleet-markers',
+        filter: ['has', 'point_count'],
+        layout: {
+          'text-field': ['get', 'point_count_abbreviated'],
+          'text-size': 12,
+        },
+        paint: { 'text-color': '#020617' },
+      })
+
+      map.addLayer({
+        id: 'fleet-unclustered',
+        type: 'circle',
+        source: 'fleet-markers',
+        filter: ['!', ['has', 'point_count']],
+        paint: {
+          'circle-color': ['get', 'color'],
+          'circle-radius': 8,
+          'circle-stroke-width': 2.5,
+          'circle-stroke-color': '#ffffff',
+        },
+      })
+
+      map.on('click', 'fleet-clusters', (e) => {
+        const feats = map.queryRenderedFeatures(e.point, { layers: ['fleet-clusters'] })
+        const clusterId = feats[0]?.properties?.cluster_id
+        const src = map.getSource('fleet-markers') as maplibregl.GeoJSONSource | undefined
+        if (!src || typeof clusterId !== 'number') return
+        void src.getClusterExpansionZoom(clusterId).then((zoom) => {
+          const geom = feats[0].geometry
+          if (geom.type === 'Point') {
+            map.easeTo({ center: geom.coordinates as [number, number], zoom })
+          }
         })
       })
 
-      const marker = new maplibregl.Marker({ element: el })
-        .setLngLat([rec.longitude as number, rec.latitude as number])
-        .addTo(map)
-      markersRef.current.push(marker)
-    })
-  }, [plottedRecords])
+      map.on('click', 'fleet-unclustered', (e) => {
+        const props = e.features?.[0]?.properties
+        if (!props) return
+        const found = plottedRecordsRef.current.find(
+          (r) => r.id === props.id && r.kind === props.kind
+        )
+        if (found) {
+          setSelected(found)
+          setShowRoute(true)
+          map.flyTo({
+            center: [found.longitude as number, found.latitude as number],
+            zoom: Math.max(map.getZoom(), 13),
+            duration: 650,
+          })
+        }
+      })
+
+      map.on('mouseenter', 'fleet-clusters', () => {
+        map.getCanvas().style.cursor = 'pointer'
+      })
+      map.on('mouseleave', 'fleet-clusters', () => {
+        map.getCanvas().style.cursor = ''
+      })
+      map.on('mouseenter', 'fleet-unclustered', () => {
+        map.getCanvas().style.cursor = 'pointer'
+      })
+      map.on('mouseleave', 'fleet-unclustered', () => {
+        map.getCanvas().style.cursor = ''
+      })
+    }
+
+    if (map.isStyleLoaded()) {
+      syncClusters()
+    } else {
+      map.once('styledata', syncClusters)
+    }
+  }, [plottedRecords, baseStyle, is3D])
 
   // Render real device GPS marker + accuracy circle + straight-line route to selected marker
   useEffect(() => {
@@ -306,7 +419,7 @@ export function FleetMapClient() {
 
       // Direct route line between device GPS and selected marker
       const hasRoute =
-        devicePos && selected && selected.latitude !== null && selected.longitude !== null
+        showRoute && devicePos && selected && selected.latitude !== null && selected.longitude !== null
       const routeData: GeoJSON.FeatureCollection = hasRoute
         ? {
             type: 'FeatureCollection',
@@ -345,7 +458,7 @@ export function FleetMapClient() {
     } else {
       map.once('styledata', syncOverlays)
     }
-  }, [devicePos, selected, baseStyle, is3D])
+  }, [devicePos, selected, showRoute, baseStyle, is3D])
 
   const handleLocateOnce = useCallback(() => {
     setGpsError(null)
@@ -525,6 +638,19 @@ export function FleetMapClient() {
           )}
           <button
             type="button"
+            onClick={() => setAutoRefresh((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+              autoRefresh
+                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+            }`}
+            title="Toggle 30-second live polling refresh"
+          >
+            <Radio className={`h-3.5 w-3.5 ${autoRefresh ? 'animate-pulse text-emerald-400' : ''}`} />
+            {autoRefresh ? 'Live 30s' : 'Auto Off'}
+          </button>
+          <button
+            type="button"
             onClick={() => void fetchLocations()}
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-200 hover:bg-white/10"
             title="Refresh DB locations"
@@ -602,10 +728,33 @@ export function FleetMapClient() {
                     Coords: {selected.latitude.toFixed(5)}, {selected.longitude.toFixed(5)}
                   </p>
                 )}
+                {routeDistanceKm !== null && showRoute && (
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <p className="flex items-center gap-1 text-emerald-300 font-semibold">
+                      <Navigation className="h-3 w-3" />
+                      Direct distance: {routeDistanceKm} km
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowRoute(false)}
+                      className="rounded-md border border-white/15 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-white/10"
+                    >
+                      Clear Route
+                    </button>
+                  </div>
+                )}
+                {routeDistanceKm !== null && !showRoute && (
+                  <button
+                    type="button"
+                    onClick={() => setShowRoute(true)}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-300 hover:text-emerald-200"
+                  >
+                    <RouteIcon className="h-3 w-3" /> Show direct route
+                  </button>
+                )}
                 {routeDistanceKm !== null && (
-                  <p className="flex items-center gap-1 text-emerald-300 font-semibold">
-                    <Navigation className="h-3 w-3" />
-                    Direct distance from device: {routeDistanceKm} km
+                  <p className="text-[10px] text-slate-500">
+                    Straight-line estimate. Configure a routing provider for road ETA.
                   </p>
                 )}
               </div>
@@ -636,6 +785,7 @@ export function FleetMapClient() {
               { key: 'equipment' as const, label: 'Equipment', icon: Tractor },
               { key: 'operator' as const, label: 'Operators', icon: HardHat },
               { key: 'farmer' as const, label: 'Farmers', icon: Users },
+              { key: 'booking' as const, label: 'Bookings', icon: Calendar },
               { key: 'job' as const, label: 'Field Jobs', icon: Briefcase },
             ].map(({ key, label, icon: Icon }) => (
               <button
