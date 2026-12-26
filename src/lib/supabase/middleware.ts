@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { getSupabaseConfig } from './config'
 
 const PROTECTED_PREFIXES = [
   '/dashboard',
@@ -25,14 +26,13 @@ const PROTECTED_PREFIXES = [
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request })
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  const { url, anonKey: key, isConfigured } = getSupabaseConfig()
 
   const isProtected = PROTECTED_PREFIXES.some((prefix) =>
     request.nextUrl.pathname.startsWith(prefix)
   )
 
-  if (!url || !key || url.includes('placeholder')) {
+  if (!isConfigured) {
     if (isProtected) {
       const redirectUrl = request.nextUrl.clone()
       redirectUrl.pathname = '/login'
