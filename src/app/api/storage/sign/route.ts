@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth } from '@/lib/api/auth'
+import { readJsonBody } from '@/lib/api/parse-json'
 import { STORAGE_BUCKETS, isR2Configured, createSignedDownloadUrl, createSignedUploadUrl } from '@/lib/storage'
 
 const signSchema = z.object({
@@ -22,7 +23,9 @@ export async function POST(request: Request) {
     )
   }
 
-  const parsed = signSchema.safeParse(await request.json())
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.errorResponse
+  const parsed = signSchema.safeParse(body.data)
   if (!parsed.success || parsed.data.path.includes('..')) {
     return NextResponse.json({ error: 'Invalid bucket or file path' }, { status: 400 })
   }

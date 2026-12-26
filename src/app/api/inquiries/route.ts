@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth, requireRole } from '@/lib/api/auth'
+import { readJsonBody } from '@/lib/api/parse-json'
 import { query, isDatabaseConfigured } from '@/lib/db'
 
 const inquirySchema = z.object({
@@ -39,7 +40,9 @@ export async function POST(request: Request) {
     )
   }
   try {
-    const parsed = inquirySchema.safeParse(await request.json())
+    const body = await readJsonBody(request)
+    if (!body.ok) return body.errorResponse
+    const parsed = inquirySchema.safeParse(body.data)
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message || 'Please fill in your name and mobile number.' },
@@ -78,7 +81,9 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-  const parsed = updateInquirySchema.safeParse(await request.json())
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.errorResponse
+  const parsed = updateInquirySchema.safeParse(body.data)
   if (!parsed.success) {
     return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
   }

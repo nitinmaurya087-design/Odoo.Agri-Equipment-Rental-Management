@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth } from '@/lib/api/auth'
+import { readJsonBody } from '@/lib/api/parse-json'
 import { query } from '@/lib/db'
 import { createRazorpayOrder, isRazorpayConfigured } from '@/lib/razorpay'
 
@@ -23,7 +24,9 @@ export async function POST(request: Request) {
     )
   }
 
-  const parsed = orderSchema.safeParse(await request.json())
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.errorResponse
+  const parsed = orderSchema.safeParse(body.data)
   if (!parsed.success) {
     return NextResponse.json({ error: 'Valid invoice_id is required.' }, { status: 400 })
   }
