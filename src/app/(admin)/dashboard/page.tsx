@@ -5,7 +5,6 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   CalendarCheck,
-  Clock,
   Download,
   Check,
   ArrowRight,
@@ -199,7 +198,6 @@ export default function DashboardPage() {
   const totalScoped = scopedMachines.length
   const avgUtil = totalScoped > 0 ? Math.round((rentedCount / totalScoped) * 100) : 0
 
-  const ops = data?.operations
   const col = data?.collections
   const funnel = data?.funnel
   const activeBookings = (funnel?.confirmed || 0) + (funnel?.pending || 0) + (funnel?.ongoing || 0)
@@ -270,11 +268,6 @@ export default function DashboardPage() {
           value={scope}
           onChange={setScope}
         />
-
-        <p className="cb-faint flex items-center gap-1.5 text-[12.5px] max-md:hidden">
-          <Clock size={14} aria-hidden="true" />
-          Live PostgreSQL data · {data?.totalFarmers ?? 0} farmers · {ops?.availableOperators ?? 0} operators free
-        </p>
 
         <div className="flex gap-2">
           <button
