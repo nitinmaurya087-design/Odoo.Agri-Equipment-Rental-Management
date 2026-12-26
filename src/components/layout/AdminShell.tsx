@@ -31,6 +31,10 @@ import {
   LayoutGrid,
   MoreHorizontal,
   X,
+  ClipboardCheck,
+  FileSignature,
+  Package,
+  Target,
 } from 'lucide-react'
 import { useSession, signOut } from '@/lib/auth-client'
 import { useLanguage } from '@/components/i18n/LanguageProvider'
@@ -50,6 +54,8 @@ import {
 
 const ALL_MODULES: { key: TranslationKey; href: string; icon: typeof LayoutDashboard }[] = [
   { key: 'nav.dashboard', href: '/dashboard', icon: LayoutDashboard },
+  { key: 'nav.crm', href: '/crm', icon: Target },
+  { key: 'nav.contracts', href: '/contracts', icon: FileSignature },
   { key: 'nav.map', href: '/dashboard/map', icon: Compass },
   { key: 'nav.farmers', href: '/farmers', icon: Users },
   { key: 'nav.villages', href: '/villages', icon: MapPin },
@@ -58,8 +64,10 @@ const ALL_MODULES: { key: TranslationKey; href: string; icon: typeof LayoutDashb
   { key: 'nav.equipment', href: '/equipment', icon: Tractor },
   { key: 'nav.operators', href: '/operators', icon: HardHat },
   { key: 'nav.jobs', href: '/jobs', icon: Briefcase },
+  { key: 'nav.inspections', href: '/inspections', icon: ClipboardCheck },
   { key: 'nav.tools', href: '/tools', icon: Wrench },
   { key: 'nav.maintenance', href: '/maintenance', icon: AlertTriangle },
+  { key: 'nav.inventory', href: '/inventory', icon: Package },
   { key: 'nav.fuel', href: '/fuel', icon: Fuel },
   { key: 'nav.invoices', href: '/invoices', icon: FileText },
   { key: 'nav.payments', href: '/payments', icon: IndianRupee },
