@@ -112,3 +112,68 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
+
+export async function GET() {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const { data, error } = await supabase
+    .from('operator_payouts')
+    .select('*, operator:operators(id, full_name, operator_code)')
+    .order('created_at', { ascending: false })
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({ data })
+}
+
+export async function PATCH(request: Request) {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const payOutUpdate = z.object({
+    id: z.string().uuid(),
+    pay_amount: z.number().positive(),
+    payment_method: z.enum(['cash', 'upi', 'bank_transfer']).default('cash'),
+    reference_number: z.string().optional().nullable(),
+  })
+  const parsed = payOutUpdate.safeParse(await request.json())
+  if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
+
+  const { data: p } = await supabase
+    .from('operator_payouts')
+    .select('id, payable_amount, paid_amount, balance_amount')
+    .eq('id', parsed.data.id)
+    .single()
+
+  if (!p) return NextResponse.json({ error: 'Payout not found' }, { status: 404 })
+  if (parsed.data.pay_amount > Number(p.balance_amount) + 0.01) {
+    return NextResponse.json({ error: `Amount exceeds remaining payout balance of ₹${p.balance_amount}` }, { status: 400 })
+  }
+
+  const newPaid = Math.round((Number(p.paid_amount) + parsed.data.pay_amount) * 100) / 100
+  const newBalance = Math.max(0, Math.round((Number(p.payable_amount) - newPaid) * 100) / 100)
+  const newStatus = newBalance === 0 ? 'paid' : 'partial'
+
+  const { data, error } = await supabase
+    .from('operator_payouts')
+    .update({
+      paid_amount: newPaid,
+      balance_amount: newBalance,
+      status: newStatus,
+      payment_date: new Date().toISOString().slice(0, 10),
+      payment_method: parsed.data.payment_method,
+      reference_number: parsed.data.reference_number || null,
+    })
+    .eq('id', p.id)
+    .select()
+    .single()
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({ data })
+}

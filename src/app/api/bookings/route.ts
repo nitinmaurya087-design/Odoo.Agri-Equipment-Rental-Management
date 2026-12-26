@@ -149,3 +149,56 @@ export async function POST(request: Request) {
 function formatDateSafe(d: Date) {
   return d.toLocaleDateString('en-IN')
 }
+
+export async function GET() {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const { data, error } = await supabase
+    .from('bookings')
+    .select('*, farmer:farmers(full_name, mobile), equipment:equipment(name, equipment_code)')
+    .order('created_at', { ascending: false })
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({ data })
+}
+
+export async function PATCH(request: Request) {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const patchSchema = z.object({
+    id: z.string().uuid(),
+    status: z.enum(['pending', 'approved', 'rejected', 'cancelled', 'ongoing', 'completed']),
+  })
+  const parsed = patchSchema.safeParse(await request.json())
+  if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
+
+  const { data, error } = await supabase
+    .from('bookings')
+    .update({ status: parsed.data.status })
+    .eq('id', parsed.data.id)
+    .select()
+    .single()
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  await createInAppNotification(supabase, {
+    title: `Booking ${data.booking_code} Updated`,
+    message: `Booking status changed to ${parsed.data.status}.`,
+    type: 'booking',
+    priority: 'medium',
+    link: '/bookings',
+    farmer_id: data.farmer_id,
+    booking_id: data.id,
+    equipment_id: data.equipment_id,
+  })
+
+  return NextResponse.json({ data })
+}

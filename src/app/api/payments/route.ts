@@ -122,3 +122,90 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
+
+export async function GET() {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const { data, error } = await supabase
+    .from('payments')
+    .select('*, farmer:farmers(id, full_name, mobile), invoice:invoices(id, invoice_number)')
+    .order('payment_date', { ascending: false })
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({ data })
+}
+
+export async function PATCH(request: Request) {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const reverseSchema = z.object({
+    id: z.string().uuid(),
+    reason: z.string().min(3).max(300),
+  })
+  const parsed = reverseSchema.safeParse(await request.json())
+  if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
+
+  const { data: pay } = await supabase
+    .from('payments')
+    .select('id, payment_code, farmer_id, invoice_id, amount, is_reversed')
+    .eq('id', parsed.data.id)
+    .single()
+
+  if (!pay) return NextResponse.json({ error: 'Payment not found' }, { status: 404 })
+  if (pay.is_reversed) return NextResponse.json({ error: 'Payment already reversed' }, { status: 409 })
+
+  const { data, error } = await supabase
+    .from('payments')
+    .update({
+      is_reversed: true,
+      reversal_reason: parsed.data.reason,
+      reversed_at: new Date().toISOString(),
+    })
+    .eq('id', pay.id)
+    .select()
+    .single()
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  // Restore invoice balance if linked
+  if (pay.invoice_id) {
+    const { data: inv } = await supabase
+      .from('invoices')
+      .select('id, total_amount, paid_amount')
+      .eq('id', pay.invoice_id)
+      .single()
+
+    if (inv) {
+      const newPaid = Math.max(0, Math.round((Number(inv.paid_amount) - Number(pay.amount)) * 100) / 100)
+      const newBalance = Math.max(0, Math.round((Number(inv.total_amount) - newPaid) * 100) / 100)
+      const newStatus = newPaid === 0 ? 'unpaid' : 'partial'
+      await supabase
+        .from('invoices')
+        .update({ paid_amount: newPaid, balance_amount: newBalance, status: newStatus })
+        .eq('id', inv.id)
+    }
+  }
+
+  // Record auditable reversing debit in farmer ledger
+  await supabase.from('farmer_ledger_entries').insert({
+    farmer_id: pay.farmer_id,
+    invoice_id: pay.invoice_id || null,
+    payment_id: pay.id,
+    entry_type: 'reversal',
+    description: `Payment ${pay.payment_code || pay.id} reversed: ${parsed.data.reason}`,
+    debit: Number(pay.amount),
+    credit: 0,
+    entry_date: new Date().toISOString().slice(0, 10),
+    created_by: user.id,
+  })
+
+  return NextResponse.json({ data })
+}

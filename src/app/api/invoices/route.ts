@@ -141,3 +141,67 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
+
+export async function GET() {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const { data, error } = await supabase
+    .from('invoices')
+    .select('*, farmer:farmers(id, full_name, mobile), equipment:equipment(id, name), job:jobs(id, job_code)')
+    .order('created_at', { ascending: false })
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  return NextResponse.json({ data })
+}
+
+export async function PATCH(request: Request) {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  const voidSchema = z.object({
+    id: z.string().uuid(),
+    action: z.literal('void'),
+    reason: z.string().min(3).max(300),
+  })
+  const parsed = voidSchema.safeParse(await request.json())
+  if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
+
+  const { data: inv } = await supabase
+    .from('invoices')
+    .select('id, invoice_number, farmer_id, total_amount, status')
+    .eq('id', parsed.data.id)
+    .single()
+
+  if (!inv) return NextResponse.json({ error: 'Invoice not found' }, { status: 404 })
+  if (inv.status === 'void') return NextResponse.json({ error: 'Invoice is already void' }, { status: 409 })
+
+  const { data, error } = await supabase
+    .from('invoices')
+    .update({ status: 'void', notes: `VOIDED: ${parsed.data.reason}` })
+    .eq('id', inv.id)
+    .select()
+    .single()
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  // Preserve audit history with reversing ledger credit
+  await supabase.from('farmer_ledger_entries').insert({
+    farmer_id: inv.farmer_id,
+    invoice_id: inv.id,
+    entry_type: 'reversal',
+    description: `Invoice ${inv.invoice_number} voided: ${parsed.data.reason}`,
+    debit: 0,
+    credit: Number(inv.total_amount || 0),
+    entry_date: new Date().toISOString().slice(0, 10),
+    created_by: user.id,
+  })
+
+  return NextResponse.json({ data })
+}
