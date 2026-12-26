@@ -34,7 +34,16 @@ export default function SignupPage() {
       })
 
       if (res.error) {
-        setError(res.error.message || 'Could not create account. Please check your details and try again.')
+        if (res.error.status === 503 || res.error.status >= 500) {
+          setError(
+            res.error.message ||
+              'Authentication service is temporarily unavailable. Please try again shortly.'
+          )
+        } else {
+          setError(
+            res.error.message || 'Could not create account. Please check your details and try again.'
+          )
+        }
         return
       }
 

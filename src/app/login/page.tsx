@@ -27,7 +27,14 @@ export default function LoginPage() {
       })
 
       if (res.error) {
-        setError(res.error.message || 'Invalid email or password. Please try again.')
+        if (res.error.status === 503 || res.error.status >= 500) {
+          setError(
+            res.error.message ||
+              'Authentication service is temporarily unavailable. Please try again shortly.'
+          )
+        } else {
+          setError(res.error.message || 'Invalid email or password. Please try again.')
+        }
         return
       }
 
