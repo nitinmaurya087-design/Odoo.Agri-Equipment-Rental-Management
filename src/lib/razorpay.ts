@@ -8,6 +8,19 @@ export function isRazorpayConfigured(): boolean {
   )
 }
 
+export function getRazorpayMode(
+  env: Record<string, string | undefined> = process.env
+): 'LIVE' | 'TEST MODE' | 'NOT CONFIGURED' | 'CONFIGURATION REQUIRED' {
+  const keyId = (env.RAZORPAY_KEY_ID || '').trim()
+  const secret = (env.RAZORPAY_KEY_SECRET || '').trim()
+  if (!keyId || !secret || keyId.includes('rzp_test_placeholder')) {
+    return 'NOT CONFIGURED'
+  }
+  if (keyId.startsWith('rzp_live_')) return 'LIVE'
+  if (keyId.startsWith('rzp_test_')) return 'TEST MODE'
+  return 'CONFIGURATION REQUIRED'
+}
+
 export function isRazorpayWebhookConfigured(): boolean {
   return Boolean(
     isRazorpayConfigured() &&

@@ -35,6 +35,7 @@ import {
   FileSignature,
   Package,
   Target,
+  Plug,
 } from 'lucide-react'
 import { useSession, signOut } from '@/lib/auth-client'
 import { useLanguage } from '@/components/i18n/LanguageProvider'
@@ -75,6 +76,7 @@ const ALL_MODULES: { key: TranslationKey; href: string; icon: typeof LayoutDashb
   { key: 'nav.subsidy', href: '/subsidy', icon: Landmark },
   { key: 'nav.reports', href: '/reports', icon: BarChart3 },
   { key: 'nav.notifications', href: '/notifications', icon: Bell },
+  { key: 'nav.integrations', href: '/integrations', icon: Plug },
   { key: 'nav.settings', href: '/settings', icon: Settings },
 ]
 

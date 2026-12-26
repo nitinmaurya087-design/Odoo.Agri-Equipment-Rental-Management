@@ -22,6 +22,7 @@ const PROTECTED_PREFIXES = [
   '/subsidy',
   '/reports',
   '/notifications',
+  '/integrations',
   '/settings',
 ]
 
