@@ -113,6 +113,15 @@ export default function LoginPage() {
             Create account
           </Link>
         </p>
+
+        <div className="border-t border-white/10 pt-4 text-center">
+          <Link
+            href="/demo"
+            className="inline-flex w-full items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 transition"
+          >
+            Explore Interactive Demo (Sample Data)
+          </Link>
+        </div>
       </form>
     </LiquidAuthShell>
   )

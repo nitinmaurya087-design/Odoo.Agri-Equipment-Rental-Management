@@ -117,6 +117,12 @@ export default function HomePage() {
 
           <div className="hidden md:flex items-center gap-3">
             <Link
+              href="/demo"
+              className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 transition"
+            >
+              Live Demo
+            </Link>
+            <Link
               href="/login"
               className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-xs font-medium text-slate-200 hover:bg-white/[0.08] transition"
             >
@@ -150,6 +156,7 @@ export default function HomePage() {
               <Link href="/contact" onClick={() => setMobileMenuOpen(false)} className="py-1.5">Contact</Link>
             </div>
             <div className="flex gap-2 pt-2 border-t border-white/10">
+              <Link href="/demo" onClick={() => setMobileMenuOpen(false)} className="flex-1 text-center rounded-xl border border-emerald-500/35 bg-emerald-500/10 py-2.5 text-xs font-semibold text-emerald-300">Live Demo</Link>
               <Link href="/login" className="flex-1 text-center rounded-xl border border-white/10 bg-white/5 py-2.5 text-xs font-medium text-white">Sign In</Link>
               <Link href="/signup" className="flex-1 text-center rounded-xl bg-emerald-500 py-2.5 text-xs font-semibold text-slate-950">Get Started</Link>
             </div>
@@ -180,17 +187,17 @@ export default function HomePage() {
 
               <div className="mt-8 flex flex-wrap gap-3.5">
                 <Link
-                  href="/signup"
+                  href="/demo"
                   className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 px-6 py-3.5 text-sm font-semibold text-slate-950 shadow-xl shadow-emerald-500/20 hover:brightness-110 transition"
                 >
-                  Open Admin Platform <ArrowRight className="h-4 w-4" />
+                  Explore Live Demo <ArrowRight className="h-4 w-4" />
                 </Link>
-                <a
-                  href="#contact"
+                <Link
+                  href="/login"
                   className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-6 py-3.5 text-sm font-medium text-white hover:bg-white/[0.08] transition"
                 >
-                  Request Machinery
-                </a>
+                  Admin Sign In
+                </Link>
               </div>
 
               <div className="mt-10 grid grid-cols-3 gap-4 border-t border-white/10 pt-6">
@@ -439,6 +446,7 @@ export default function HomePage() {
             <span>— Agricultural Equipment Rental Management</span>
           </div>
           <div className="flex flex-wrap gap-5">
+            <Link href="/demo" className="font-semibold text-emerald-400 hover:text-emerald-300">Live Demo</Link>
             <Link href="/about" className="hover:text-emerald-400">About</Link>
             <Link href="/machinery" className="hover:text-emerald-400">Machinery</Link>
             <Link href="/contact" className="hover:text-emerald-400">Contact</Link>
