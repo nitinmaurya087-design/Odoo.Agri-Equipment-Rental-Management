@@ -1,69 +1,40 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth } from '@/lib/api/auth'
+import { query } from '@/lib/db'
 import { generateCode } from '@/lib/utils'
 
-const operatorSchema = z.object({
+const schema = z.object({
   full_name: z.string().min(2).max(120),
   mobile: z.string().min(8).max(20),
   experience_years: z.number().int().min(0).default(0),
-  skills: z.array(z.string()).optional().nullable(),
-  status: z.enum(['available', 'assigned', 'on_leave', 'inactive']).default('available'),
-  notes: z.string().max(400).optional().nullable(),
 })
 
 export async function GET() {
-  const { supabase, errorResponse } = await requireAuth()
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
-  const { data, error } = await supabase
-    .from('operators')
-    .select('*')
-    .eq('is_archived', false)
-    .order('created_at', { ascending: false })
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data })
+  const { rows } = await query('SELECT * FROM operators WHERE is_archived = FALSE ORDER BY created_at DESC')
+  return NextResponse.json({ data: rows })
 }
 
 export async function POST(request: Request) {
-  const { supabase, errorResponse } = await requireAuth()
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
-  const parsed = operatorSchema.safeParse(await request.json())
+  const parsed = schema.safeParse(await request.json())
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
-
-  const { data, error } = await supabase
-    .from('operators')
-    .insert({ ...parsed.data, operator_code: generateCode('OPR') })
-    .select()
-    .single()
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data }, { status: 201 })
-}
-
-export async function PATCH(request: Request) {
-  const { supabase, errorResponse } = await requireAuth()
-  if (errorResponse) return errorResponse
-
-  const parsed = operatorSchema.partial().extend({ id: z.string().uuid() }).safeParse(await request.json())
-  if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
-
-  const { id, ...updates } = parsed.data
-  const { data, error } = await supabase.from('operators').update(updates).eq('id', id).select().single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data })
+  const d = parsed.data
+  const { rows } = await query(
+    `INSERT INTO operators (operator_code, full_name, mobile, experience_years) VALUES ($1,$2,$3,$4) RETURNING *`,
+    [generateCode('OPR'), d.full_name, d.mobile, d.experience_years]
+  )
+  return NextResponse.json({ data: rows[0] }, { status: 201 })
 }
 
 export async function DELETE(request: Request) {
-  const { supabase, errorResponse } = await requireAuth()
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
   const id = new URL(request.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 })
-
-  const { error } = await supabase.from('operators').update({ is_archived: true, status: 'inactive' }).eq('id', id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  await query("UPDATE operators SET is_archived = TRUE, status = 'inactive' WHERE id = $1", [id])
   return NextResponse.json({ success: true })
 }

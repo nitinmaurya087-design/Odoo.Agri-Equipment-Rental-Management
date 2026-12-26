@@ -1,25 +1,23 @@
 import { NextResponse } from 'next/server'
 import { requireAuth } from '@/lib/api/auth'
+import { query } from '@/lib/db'
 
 export async function GET() {
-  const { supabase, errorResponse } = await requireAuth()
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
-  const [invRes, payRes, fuelRes, maintRes, opRes] = await Promise.all([
-    supabase.from('invoices').select('total_amount, balance_amount').neq('status', 'void'),
-    supabase.from('payments').select('amount').eq('is_reversed', false),
-    supabase.from('fuel_entries').select('total_cost').eq('is_archived', false),
-    supabase.from('maintenance_records').select('total_cost'),
-    supabase.from('operator_payouts').select('paid_amount'),
+  const [inv, pay, fuel, maint, op] = await Promise.all([
+    query<{ total_amount: string; balance_amount: string }>("SELECT total_amount, balance_amount FROM invoices WHERE status <> 'void'"),
+    query<{ amount: string }>('SELECT amount FROM payments WHERE is_reversed = FALSE'),
+    query<{ total_cost: string }>('SELECT total_cost FROM fuel_entries WHERE is_archived = FALSE'),
+    query<{ total_cost: string }>('SELECT total_cost FROM maintenance_records'),
+    query<{ paid_amount: string }>('SELECT paid_amount FROM operator_payouts'),
   ])
-
-  const grossRevenue = (invRes.data || []).reduce((s, i) => s + Number(i.total_amount || 0), 0)
-  const collectedCash = (payRes.data || []).reduce((s, p) => s + Number(p.amount || 0), 0)
-  const outstandingDues = (invRes.data || []).reduce((s, i) => s + Number(i.balance_amount || 0), 0)
-  const fuelExpense = (fuelRes.data || []).reduce((s, f) => s + Number(f.total_cost || 0), 0)
-  const maintenanceExpense = (maintRes.data || []).reduce((s, m) => s + Number(m.total_cost || 0), 0)
-  const operatorPayoutsPaid = (opRes.data || []).reduce((s, o) => s + Number(o.paid_amount || 0), 0)
-
+  const grossRevenue = inv.rows.reduce((s, i) => s + Number(i.total_amount || 0), 0)
+  const collectedCash = pay.rows.reduce((s, p) => s + Number(p.amount || 0), 0)
+  const outstandingDues = inv.rows.reduce((s, i) => s + Number(i.balance_amount || 0), 0)
+  const fuelExpense = fuel.rows.reduce((s, f) => s + Number(f.total_cost || 0), 0)
+  const maintenanceExpense = maint.rows.reduce((s, m) => s + Number(m.total_cost || 0), 0)
+  const operatorPayoutsPaid = op.rows.reduce((s, o) => s + Number(o.paid_amount || 0), 0)
   return NextResponse.json({
     grossRevenue,
     collectedCash,

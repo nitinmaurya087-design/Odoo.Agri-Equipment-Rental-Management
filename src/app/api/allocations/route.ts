@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { createClient } from '@/lib/supabase/server'
+import { requireAuth } from '@/lib/api/auth'
+import { query } from '@/lib/db'
 
-const allocationSchema = z.object({
+const schema = z.object({
   booking_id: z.string().uuid(),
   equipment_id: z.string().uuid(),
   operator_id: z.string().uuid().optional().nullable(),
@@ -11,85 +12,35 @@ const allocationSchema = z.object({
   notes: z.string().optional().nullable(),
 })
 
+export async function GET() {
+  const { errorResponse } = await requireAuth()
+  if (errorResponse) return errorResponse
+  const { rows } = await query('SELECT * FROM booking_allocations ORDER BY start_datetime ASC')
+  return NextResponse.json({ data: rows })
+}
+
 export async function POST(request: Request) {
-  try {
-    const supabase = await createClient()
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
+  const { errorResponse } = await requireAuth()
+  if (errorResponse) return errorResponse
+  const parsed = schema.safeParse(await request.json())
+  if (!parsed.success) return NextResponse.json({ error: 'Invalid allocation data' }, { status: 400 })
+  const d = parsed.data
+  const start = new Date(d.start_datetime)
+  const end = new Date(d.end_datetime)
+  if (end <= start) return NextResponse.json({ error: 'End time must be after start time' }, { status: 400 })
 
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+  const eqConflict = await query(`SELECT id FROM booking_allocations WHERE equipment_id = $1 AND status IN ('scheduled','active') AND start_datetime < $3 AND end_datetime > $2 LIMIT 1`, [d.equipment_id, start.toISOString(), end.toISOString()])
+  if (eqConflict.rows.length > 0) return NextResponse.json({ error: 'Equipment already allocated in this slot.' }, { status: 409 })
 
-    const body = await request.json()
-    const parsed = allocationSchema.safeParse(body)
-    if (!parsed.success) {
-      return NextResponse.json({ error: 'Invalid allocation data' }, { status: 400 })
-    }
-
-    const data = parsed.data
-    const start = new Date(data.start_datetime)
-    const end = new Date(data.end_datetime)
-
-    if (end <= start) {
-      return NextResponse.json({ error: 'End time must be after start time' }, { status: 400 })
-    }
-
-    // Check equipment overlap
-    const { data: eqConflicts } = await supabase
-      .from('booking_allocations')
-      .select('id')
-      .eq('equipment_id', data.equipment_id)
-      .in('status', ['scheduled', 'active'])
-      .lt('start_datetime', end.toISOString())
-      .gt('end_datetime', start.toISOString())
-
-    if (eqConflicts && eqConflicts.length > 0) {
-      return NextResponse.json(
-        { error: 'Equipment is already allocated during this time slot.' },
-        { status: 409 }
-      )
-    }
-
-    // Check operator overlap
-    if (data.operator_id) {
-      const { data: opConflicts } = await supabase
-        .from('booking_allocations')
-        .select('id')
-        .eq('operator_id', data.operator_id)
-        .in('status', ['scheduled', 'active'])
-        .lt('start_datetime', end.toISOString())
-        .gt('end_datetime', start.toISOString())
-
-      if (opConflicts && opConflicts.length > 0) {
-        return NextResponse.json(
-          { error: 'Selected operator is already assigned during this time slot.' },
-          { status: 409 }
-        )
-      }
-    }
-
-    const { data: created, error } = await supabase
-      .from('booking_allocations')
-      .insert({
-        booking_id: data.booking_id,
-        equipment_id: data.equipment_id,
-        operator_id: data.operator_id || null,
-        start_datetime: start.toISOString(),
-        end_datetime: end.toISOString(),
-        status: 'scheduled',
-        notes: data.notes || null,
-      })
-      .select()
-      .single()
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
-    }
-
-    return NextResponse.json({ data: created }, { status: 201 })
-  } catch {
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  if (d.operator_id) {
+    const opConflict = await query(`SELECT id FROM booking_allocations WHERE operator_id = $1 AND status IN ('scheduled','active') AND start_datetime < $3 AND end_datetime > $2 LIMIT 1`, [d.operator_id, start.toISOString(), end.toISOString()])
+    if (opConflict.rows.length > 0) return NextResponse.json({ error: 'Operator already assigned in this slot.' }, { status: 409 })
   }
+
+  const { rows } = await query(
+    `INSERT INTO booking_allocations (booking_id, equipment_id, operator_id, start_datetime, end_datetime, status, notes)
+     VALUES ($1,$2,$3,$4,$5,'scheduled',$6) RETURNING *`,
+    [d.booking_id, d.equipment_id, d.operator_id || null, start.toISOString(), end.toISOString(), d.notes || null]
+  )
+  return NextResponse.json({ data: rows[0] }, { status: 201 })
 }

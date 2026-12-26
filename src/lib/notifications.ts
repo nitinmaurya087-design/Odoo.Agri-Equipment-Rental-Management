@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import { query } from './db'
 
 export interface NotificationPayload {
   title: string
@@ -13,29 +13,24 @@ export interface NotificationPayload {
   invoice_id?: string | null
 }
 
-/**
- * Inserts an in-app notification record. External SMS/WhatsApp/Push delivery
- * stays marked as 'pending_config' until a real provider is configured.
- */
-export async function createInAppNotification(
-  supabase: SupabaseClient,
-  payload: NotificationPayload
-) {
-  return supabase.from('notifications').insert({
-    title: payload.title,
-    message: payload.message,
-    type: payload.type,
-    category: payload.category || payload.type,
-    priority: payload.priority || 'medium',
-    link: payload.link || null,
-    farmer_id: payload.farmer_id || null,
-    booking_id: payload.booking_id || null,
-    equipment_id: payload.equipment_id || null,
-    invoice_id: payload.invoice_id || null,
-    delivery_channel: 'in_app',
-    delivery_status: 'delivered',
-    is_read: false,
-  })
+export async function createInAppNotification(payload: NotificationPayload) {
+  return query(
+    `INSERT INTO notifications
+      (title, message, type, category, priority, link, farmer_id, booking_id, equipment_id, invoice_id, delivery_channel, delivery_status, is_read)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'in_app','delivered',FALSE)`,
+    [
+      payload.title,
+      payload.message,
+      payload.type,
+      payload.category || payload.type,
+      payload.priority || 'medium',
+      payload.link || null,
+      payload.farmer_id || null,
+      payload.booking_id || null,
+      payload.equipment_id || null,
+      payload.invoice_id || null,
+    ]
+  )
 }
 
 export function renderMessageTemplate(

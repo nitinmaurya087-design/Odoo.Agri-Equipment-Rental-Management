@@ -1,8 +1,48 @@
-import { type NextRequest } from 'next/server'
-import { updateSession } from '@/lib/supabase/middleware'
+import { NextResponse, type NextRequest } from 'next/server'
 
-export async function proxy(request: NextRequest) {
-  return await updateSession(request)
+const PROTECTED_PREFIXES = [
+  '/dashboard',
+  '/farmers',
+  '/villages',
+  '/bookings',
+  '/scheduling',
+  '/equipment',
+  '/operators',
+  '/jobs',
+  '/tools',
+  '/maintenance',
+  '/fuel',
+  '/invoices',
+  '/payments',
+  '/payouts',
+  '/subsidy',
+  '/reports',
+  '/notifications',
+  '/settings',
+]
+
+export function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl
+  const isProtected = PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+
+  const sessionToken =
+    request.cookies.get('better-auth.session_token')?.value ||
+    request.cookies.get('__Secure-better-auth.session_token')?.value
+
+  if (isProtected && !sessionToken) {
+    const redirectUrl = request.nextUrl.clone()
+    redirectUrl.pathname = '/login'
+    redirectUrl.searchParams.set('next', pathname)
+    return NextResponse.redirect(redirectUrl)
+  }
+
+  if (sessionToken && (pathname === '/login' || pathname === '/signup')) {
+    const redirectUrl = request.nextUrl.clone()
+    redirectUrl.pathname = '/dashboard'
+    return NextResponse.redirect(redirectUrl)
+  }
+
+  return NextResponse.next()
 }
 
 export const config = {

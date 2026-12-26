@@ -1,76 +1,44 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth } from '@/lib/api/auth'
+import { query } from '@/lib/db'
 import { generateCode } from '@/lib/utils'
 
-const equipmentSchema = z.object({
+const schema = z.object({
   name: z.string().min(2).max(120),
   category: z.enum(['tractor', 'rotavator', 'cultivator', 'seed_drill', 'harvester', 'thresher', 'sprayer', 'plough', 'other']),
   brand: z.string().max(80).optional().nullable(),
-  model: z.string().max(80).optional().nullable(),
-  registration_number: z.string().max(50).optional().nullable(),
   hourly_rate: z.number().min(0).default(0),
   daily_rate: z.number().min(0).default(0),
   per_acre_rate: z.number().min(0).optional().nullable(),
-  status: z.enum(['available', 'rented', 'maintenance', 'breakdown', 'archived']).default('available'),
-  location: z.string().max(120).optional().nullable(),
-  notes: z.string().max(500).optional().nullable(),
 })
 
 export async function GET() {
-  const { supabase, errorResponse } = await requireAuth()
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
-  const { data, error } = await supabase
-    .from('equipment')
-    .select('*')
-    .eq('is_archived', false)
-    .order('created_at', { ascending: false })
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data })
+  const { rows } = await query('SELECT * FROM equipment WHERE is_archived = FALSE ORDER BY created_at DESC')
+  return NextResponse.json({ data: rows })
 }
 
 export async function POST(request: Request) {
-  const { supabase, errorResponse } = await requireAuth()
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
-  const parsed = equipmentSchema.safeParse(await request.json())
-  if (!parsed.success) {
-    return NextResponse.json({ error: 'Validation failed', details: parsed.error.flatten() }, { status: 400 })
-  }
-
-  const { data, error } = await supabase
-    .from('equipment')
-    .insert({ ...parsed.data, equipment_code: generateCode('EQP') })
-    .select()
-    .single()
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data }, { status: 201 })
-}
-
-export async function PATCH(request: Request) {
-  const { supabase, errorResponse } = await requireAuth()
-  if (errorResponse) return errorResponse
-
-  const parsed = equipmentSchema.partial().extend({ id: z.string().uuid() }).safeParse(await request.json())
+  const parsed = schema.safeParse(await request.json())
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
-
-  const { id, ...updates } = parsed.data
-  const { data, error } = await supabase.from('equipment').update(updates).eq('id', id).select().single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data })
+  const d = parsed.data
+  const { rows } = await query(
+    `INSERT INTO equipment (equipment_code, name, category, brand, hourly_rate, daily_rate, per_acre_rate)
+     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+    [generateCode('EQP'), d.name, d.category, d.brand || null, d.hourly_rate, d.daily_rate, d.per_acre_rate ?? 0]
+  )
+  return NextResponse.json({ data: rows[0] }, { status: 201 })
 }
 
 export async function DELETE(request: Request) {
-  const { supabase, errorResponse } = await requireAuth()
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
   const id = new URL(request.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 })
-
-  const { error } = await supabase.from('equipment').update({ is_archived: true, status: 'archived' }).eq('id', id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  await query("UPDATE equipment SET is_archived = TRUE, status = 'archived' WHERE id = $1", [id])
   return NextResponse.json({ success: true })
 }

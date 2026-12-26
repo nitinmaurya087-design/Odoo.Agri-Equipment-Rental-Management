@@ -1,43 +1,30 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth } from '@/lib/api/auth'
+import { query } from '@/lib/db'
 import { generateCode } from '@/lib/utils'
 
-const groupSchema = z.object({
+const schema = z.object({
   name: z.string().min(2).max(120),
-  village_id: z.string().uuid().optional().nullable(),
-  leader_farmer_id: z.string().uuid().optional().nullable(),
   discount_percent: z.number().min(0).max(50).default(0),
-  notes: z.string().max(400).optional().nullable(),
 })
 
 export async function GET() {
-  const { supabase, errorResponse } = await requireAuth()
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
-  const { data, error } = await supabase
-    .from('farmer_groups')
-    .select('*, village:villages(name), leader:farmers(full_name)')
-    .eq('is_archived', false)
-    .order('created_at', { ascending: false })
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data })
+  const { rows } = await query('SELECT * FROM farmer_groups WHERE is_archived = FALSE ORDER BY created_at DESC')
+  return NextResponse.json({ data: rows })
 }
 
 export async function POST(request: Request) {
-  const { supabase, errorResponse } = await requireAuth()
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
-  const parsed = groupSchema.safeParse(await request.json())
+  const parsed = schema.safeParse(await request.json())
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
-
-  const { data, error } = await supabase
-    .from('farmer_groups')
-    .insert({ ...parsed.data, group_code: generateCode('GRP') })
-    .select()
-    .single()
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data }, { status: 201 })
+  const d = parsed.data
+  const { rows } = await query(
+    `INSERT INTO farmer_groups (group_code, name, discount_percent) VALUES ($1,$2,$3) RETURNING *`,
+    [generateCode('GRP'), d.name, d.discount_percent]
+  )
+  return NextResponse.json({ data: rows[0] }, { status: 201 })
 }

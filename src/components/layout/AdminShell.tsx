@@ -27,7 +27,7 @@ import {
   X,
   ChevronRight,
 } from 'lucide-react'
-import { createClient } from '@/lib/supabase/client'
+import { useSession, signOut } from '@/lib/auth-client'
 import { cn } from '@/lib/utils'
 
 const NAV_ITEMS = [
@@ -54,35 +54,28 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [userEmail, setUserEmail] = useState<string>('admin@krishifleet.in')
-  const [userName, setUserName] = useState<string>('Administrator')
+  const { data: sessionData } = useSession()
+  const userEmail = sessionData?.user?.email || 'Not signed in'
+  const userName = sessionData?.user?.name || 'Administrator'
   const [searchQuery, setSearchQuery] = useState('')
   const [unreadCount, setUnreadCount] = useState(0)
 
   useEffect(() => {
-    const supabase = createClient()
-    supabase.auth.getUser().then(({ data }) => {
-      if (data.user) {
-        setUserEmail(data.user.email || '')
-        setUserName(
-          (data.user.user_metadata?.full_name as string) ||
-            data.user.email?.split('@')[0] ||
-            'Administrator'
-        )
-      }
-    })
-    supabase
-      .from('notifications')
-      .select('id', { count: 'exact', head: true })
-      .eq('is_read', false)
-      .then(({ count }) => {
-        if (typeof count === 'number') setUnreadCount(count)
-      })
+    const t = setTimeout(() => {
+      fetch('/api/notifications')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json) => {
+          if (json?.notifications) {
+            setUnreadCount(json.notifications.filter((n: { is_read: boolean }) => !n.is_read).length)
+          }
+        })
+        .catch(() => {})
+    }, 0)
+    return () => clearTimeout(t)
   }, [])
 
   async function handleLogout() {
-    const supabase = createClient()
-    await supabase.auth.signOut()
+    await signOut()
     router.push('/login')
     router.refresh()
   }

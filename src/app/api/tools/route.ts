@@ -1,62 +1,37 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth } from '@/lib/api/auth'
+import { query } from '@/lib/db'
 import { generateCode } from '@/lib/utils'
 
-const toolSchema = z.object({
+const schema = z.object({
   name: z.string().min(2).max(120),
   category: z.string().min(2).max(80),
   total_quantity: z.number().int().min(1),
   daily_rate: z.number().min(0),
-  deposit_amount: z.number().min(0).default(0),
-  condition: z.enum(['excellent', 'good', 'fair', 'damaged', 'maintenance']).default('good'),
-  description: z.string().max(400).optional().nullable(),
+  deposit_amount: z.number().min(0).default(1000),
 })
 
 export async function GET() {
-  const { supabase, errorResponse } = await requireAuth()
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
-  const [toolsRes, rentalsRes] = await Promise.all([
-    supabase.from('small_tools').select('*').eq('status', 'active').order('name'),
-    supabase.from('tool_rentals').select('*, tool:small_tools(name), farmer:farmers(full_name)').order('created_at', { ascending: false }),
+  const [tools, rentals] = await Promise.all([
+    query("SELECT * FROM small_tools WHERE status = 'active' ORDER BY name"),
+    query('SELECT * FROM tool_rentals ORDER BY created_at DESC'),
   ])
-
-  if (toolsRes.error) return NextResponse.json({ error: toolsRes.error.message }, { status: 500 })
-  return NextResponse.json({ tools: toolsRes.data, rentals: rentalsRes.data || [] })
+  return NextResponse.json({ tools: tools.rows, rentals: rentals.rows })
 }
 
 export async function POST(request: Request) {
-  const { supabase, errorResponse } = await requireAuth()
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
-  const parsed = toolSchema.safeParse(await request.json())
+  const parsed = schema.safeParse(await request.json())
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
-
-  const { data, error } = await supabase
-    .from('small_tools')
-    .insert({
-      ...parsed.data,
-      tool_code: generateCode('TL'),
-      available_quantity: parsed.data.total_quantity,
-      status: 'active',
-    })
-    .select()
-    .single()
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data }, { status: 201 })
-}
-
-export async function PATCH(request: Request) {
-  const { supabase, errorResponse } = await requireAuth()
-  if (errorResponse) return errorResponse
-
-  const parsed = toolSchema.partial().extend({ id: z.string().uuid() }).safeParse(await request.json())
-  if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
-
-  const { id, ...updates } = parsed.data
-  const { data, error } = await supabase.from('small_tools').update(updates).eq('id', id).select().single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data })
+  const d = parsed.data
+  const { rows } = await query(
+    `INSERT INTO small_tools (tool_code, name, category, total_quantity, available_quantity, daily_rate, deposit_amount, condition, status)
+     VALUES ($1,$2,$3,$4,$4,$5,$6,'good','active') RETURNING *`,
+    [generateCode('TL'), d.name, d.category, d.total_quantity, d.daily_rate, d.deposit_amount]
+  )
+  return NextResponse.json({ data: rows[0] }, { status: 201 })
 }

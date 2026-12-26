@@ -1,64 +1,42 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { requireAuth } from '@/lib/api/auth'
+import { query } from '@/lib/db'
 
 export async function GET() {
+  const { errorResponse } = await requireAuth()
+  if (errorResponse) return errorResponse
+
   try {
-    const supabase = await createClient()
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
     const today = new Date().toISOString().slice(0, 10)
-
-    const [
-      farmersRes,
-      equipmentRes,
-      bookingsRes,
-      todayJobsRes,
-      invoicesRes,
-      breakdownsRes,
-    ] = await Promise.all([
-      supabase.from('farmers').select('id', { count: 'exact', head: true }).eq('is_archived', false),
-      supabase.from('equipment').select('id, status').eq('is_archived', false),
-      supabase.from('bookings').select('id, status, total_amount, balance_amount'),
-      supabase.from('jobs').select('id', { count: 'exact', head: true }).eq('job_date', today),
-      supabase.from('invoices').select('total_amount, balance_amount').neq('status', 'void'),
-      supabase.from('breakdown_reports').select('id', { count: 'exact', head: true }).neq('repair_status', 'resolved'),
+    const [farmers, eq, bk, jobs, inv, br] = await Promise.all([
+      query<{ count: string }>('SELECT COUNT(*)::text AS count FROM farmers WHERE is_archived = FALSE'),
+      query<{ status: string }>('SELECT status FROM equipment WHERE is_archived = FALSE'),
+      query<{ status: string }>('SELECT status FROM bookings'),
+      query<{ count: string }>('SELECT COUNT(*)::text AS count FROM jobs WHERE job_date = $1', [today]),
+      query<{ total_amount: string; balance_amount: string }>("SELECT total_amount, balance_amount FROM invoices WHERE status <> 'void'"),
+      query<{ count: string }>("SELECT COUNT(*)::text AS count FROM breakdown_reports WHERE repair_status <> 'resolved'"),
     ])
 
-    const eqList = equipmentRes.data || []
-    const totalEquipment = eqList.length
-    const availableEquipment = eqList.filter((e) => e.status === 'available').length
-    const rentedEquipment = eqList.filter((e) => e.status === 'rented').length
-    const utilizationPercent =
-      totalEquipment > 0 ? Math.round((rentedEquipment / totalEquipment) * 100) : 0
-
-    const bList = bookingsRes.data || []
-    const activeBookings = bList.filter((b) => ['approved', 'ongoing'].includes(b.status)).length
-    const pendingBookings = bList.filter((b) => b.status === 'pending').length
-
-    const invList = invoicesRes.data || []
-    const totalRevenue = invList.reduce((s, i) => s + Number(i.total_amount || 0), 0)
-    const outstandingDues = invList.reduce((s, i) => s + Number(i.balance_amount || 0), 0)
+    const totalEquipment = eq.rows.length
+    const availableEquipment = eq.rows.filter((e) => e.status === 'available').length
+    const rentedEquipment = eq.rows.filter((e) => e.status === 'rented').length
+    const totalRevenue = inv.rows.reduce((s, i) => s + Number(i.total_amount || 0), 0)
+    const outstandingDues = inv.rows.reduce((s, i) => s + Number(i.balance_amount || 0), 0)
 
     return NextResponse.json({
-      totalFarmers: farmersRes.count || 0,
+      totalFarmers: Number(farmers.rows[0]?.count || 0),
       totalEquipment,
       availableEquipment,
       rentedEquipment,
-      utilizationPercent,
-      activeBookings,
-      pendingBookings,
-      todaysJobs: todayJobsRes.count || 0,
+      utilizationPercent: totalEquipment > 0 ? Math.round((rentedEquipment / totalEquipment) * 100) : 0,
+      activeBookings: bk.rows.filter((b) => ['approved', 'ongoing'].includes(b.status)).length,
+      pendingBookings: bk.rows.filter((b) => b.status === 'pending').length,
+      todaysJobs: Number(jobs.rows[0]?.count || 0),
       totalRevenue,
       outstandingDues,
-      maintenanceAlerts: breakdownsRes.count || 0,
+      maintenanceAlerts: Number(br.rows[0]?.count || 0),
     })
   } catch {
-    return NextResponse.json({ error: 'Failed to load dashboard stats' }, { status: 500 })
+    return NextResponse.json({ error: 'Database unavailable' }, { status: 503 })
   }
 }

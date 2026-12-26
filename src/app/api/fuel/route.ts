@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth } from '@/lib/api/auth'
+import { query } from '@/lib/db'
 import { generateCode } from '@/lib/utils'
 
-const fuelSchema = z.object({
+const schema = z.object({
   equipment_id: z.string().uuid(),
   job_id: z.string().uuid().optional().nullable(),
   quantity_litres: z.number().positive(),
@@ -12,48 +13,34 @@ const fuelSchema = z.object({
   hour_meter_reading: z.number().min(0).optional().nullable(),
   supplier_name: z.string().max(120).optional().nullable(),
   payment_method: z.enum(['cash', 'upi', 'bank_transfer', 'credit']).default('cash'),
-  notes: z.string().max(400).optional().nullable(),
 })
 
 export async function GET() {
-  const { supabase, errorResponse } = await requireAuth()
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
-  const { data, error } = await supabase
-    .from('fuel_entries')
-    .select('*, equipment:equipment(id, name, equipment_code), job:jobs(id, job_code, work_type, operating_hours)')
-    .eq('is_archived', false)
-    .order('purchase_date', { ascending: false })
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data })
+  const { rows } = await query('SELECT * FROM fuel_entries WHERE is_archived = FALSE ORDER BY purchase_date DESC')
+  return NextResponse.json({ data: rows })
 }
 
 export async function POST(request: Request) {
-  const { supabase, user, errorResponse } = await requireAuth()
+  const { user, errorResponse } = await requireAuth()
   if (errorResponse || !user) return errorResponse!
-
-  const parsed = fuelSchema.safeParse(await request.json())
+  const parsed = schema.safeParse(await request.json())
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
-
-  const { data, error } = await supabase
-    .from('fuel_entries')
-    .insert({ ...parsed.data, entry_code: generateCode('FUL'), created_by: user.id })
-    .select()
-    .single()
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data }, { status: 201 })
+  const d = parsed.data
+  const { rows } = await query(
+    `INSERT INTO fuel_entries (entry_code, equipment_id, job_id, quantity_litres, total_cost, purchase_date, hour_meter_reading, supplier_name, payment_method, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+    [generateCode('FUL'), d.equipment_id, d.job_id || null, d.quantity_litres, d.total_cost, d.purchase_date, d.hour_meter_reading ?? null, d.supplier_name || null, d.payment_method, user.id]
+  )
+  return NextResponse.json({ data: rows[0] }, { status: 201 })
 }
 
 export async function DELETE(request: Request) {
-  const { supabase, errorResponse } = await requireAuth()
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
   const id = new URL(request.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 })
-
-  const { error } = await supabase.from('fuel_entries').update({ is_archived: true }).eq('id', id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  await query('UPDATE fuel_entries SET is_archived = TRUE WHERE id = $1', [id])
   return NextResponse.json({ success: true })
 }

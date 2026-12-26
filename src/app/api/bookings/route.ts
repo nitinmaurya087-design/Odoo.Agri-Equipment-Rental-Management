@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { createClient } from '@/lib/supabase/server'
+import { requireAuth } from '@/lib/api/auth'
+import { query } from '@/lib/db'
 import { generateCode } from '@/lib/utils'
 import { createInAppNotification } from '@/lib/notifications'
 
@@ -19,186 +20,65 @@ const bookingSchema = z.object({
   notes: z.string().optional().nullable(),
 })
 
-export async function POST(request: Request) {
-  try {
-    const supabase = await createClient()
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
-
-    const body = await request.json()
-    const parsed = bookingSchema.safeParse(body)
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Validation failed', details: parsed.error.flatten() },
-        { status: 400 }
-      )
-    }
-
-    const data = parsed.data
-    const start = new Date(data.start_datetime)
-    const end = new Date(data.end_datetime)
-
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
-      return NextResponse.json(
-        { error: 'End date/time must be after start date/time.' },
-        { status: 400 }
-      )
-    }
-
-    // Check equipment status
-    const { data: eq, error: eqErr } = await supabase
-      .from('equipment')
-      .select('id, status, name')
-      .eq('id', data.equipment_id)
-      .single()
-
-    if (eqErr || !eq) {
-      return NextResponse.json({ error: 'Equipment not found.' }, { status: 404 })
-    }
-
-    if (['maintenance', 'breakdown', 'archived'].includes(eq.status)) {
-      return NextResponse.json(
-        { error: `${eq.name} is currently ${eq.status} and cannot be booked.` },
-        { status: 409 }
-      )
-    }
-
-    // Check overlapping bookings for the same equipment
-    const { data: conflicts } = await supabase
-      .from('bookings')
-      .select('id, booking_code')
-      .eq('equipment_id', data.equipment_id)
-      .in('status', ['pending', 'approved', 'ongoing'])
-      .lt('start_datetime', end.toISOString())
-      .gt('end_datetime', start.toISOString())
-
-    if (conflicts && conflicts.length > 0) {
-      return NextResponse.json(
-        {
-          error: `Equipment is already booked during this time (${conflicts[0].booking_code}).`,
-        },
-        { status: 409 }
-      )
-    }
-
-    const durationHours = Math.max(
-      1,
-      Math.round(((end.getTime() - start.getTime()) / (1000 * 60 * 60)) * 100) / 100
-    )
-
-    const totalAmount = Math.max(
-      0,
-      data.rental_charge - data.discount + data.additional_charges
-    )
-    const balanceAmount = Math.max(0, totalAmount - data.advance_paid)
-    const paymentStatus =
-      data.advance_paid <= 0 ? 'unpaid' : balanceAmount === 0 ? 'paid' : 'partial'
-
-    const { data: created, error: insertErr } = await supabase
-      .from('bookings')
-      .insert({
-        booking_code: generateCode('BK'),
-        farmer_id: data.farmer_id,
-        field_id: data.field_id || null,
-        equipment_id: data.equipment_id,
-        start_datetime: start.toISOString(),
-        end_datetime: end.toISOString(),
-        duration_hours: durationHours,
-        area_to_cover: data.area_to_cover,
-        area_unit: data.area_unit,
-        rental_charge: data.rental_charge,
-        discount: data.discount,
-        additional_charges: data.additional_charges,
-        total_amount: totalAmount,
-        advance_paid: data.advance_paid,
-        balance_amount: balanceAmount,
-        status: 'pending',
-        payment_status: paymentStatus,
-        notes: data.notes || null,
-        created_by: user.id,
-      })
-      .select()
-      .single()
-
-    if (insertErr) {
-      return NextResponse.json({ error: insertErr.message }, { status: 500 })
-    }
-
-    await createInAppNotification(supabase, {
-      title: `New Booking ${created.booking_code}`,
-      message: `Booking created for ${eq.name} (${formatDateSafe(start)}).`,
-      type: 'booking',
-      priority: 'medium',
-      link: '/bookings',
-      farmer_id: data.farmer_id,
-      booking_id: created.id,
-      equipment_id: data.equipment_id,
-    })
-
-    return NextResponse.json({ data: created }, { status: 201 })
-  } catch {
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
-  }
-}
-
-function formatDateSafe(d: Date) {
-  return d.toLocaleDateString('en-IN')
-}
-
 export async function GET() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { errorResponse } = await requireAuth()
+  if (errorResponse) return errorResponse
+  const { rows } = await query(
+    `SELECT b.*, f.full_name AS farmer_name, e.name AS equipment_name
+     FROM bookings b
+     LEFT JOIN farmers f ON f.id = b.farmer_id
+     LEFT JOIN equipment e ON e.id = b.equipment_id
+     ORDER BY b.created_at DESC`
+  )
+  return NextResponse.json({ data: rows })
+}
 
-  const { data, error } = await supabase
-    .from('bookings')
-    .select('*, farmer:farmers(full_name, mobile), equipment:equipment(name, equipment_code)')
-    .order('created_at', { ascending: false })
+export async function POST(request: Request) {
+  const { user, errorResponse } = await requireAuth()
+  if (errorResponse || !user) return errorResponse!
+  const parsed = bookingSchema.safeParse(await request.json())
+  if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
+  const d = parsed.data
+  const start = new Date(d.start_datetime)
+  const end = new Date(d.end_datetime)
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
+    return NextResponse.json({ error: 'End date/time must be after start date/time.' }, { status: 400 })
+  }
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data })
+  const eqRes = await query<{ id: string; name: string; status: string }>('SELECT id, name, status FROM equipment WHERE id = $1', [d.equipment_id])
+  if (eqRes.rows.length === 0) return NextResponse.json({ error: 'Equipment not found.' }, { status: 404 })
+  if (['maintenance', 'breakdown', 'archived'].includes(eqRes.rows[0].status)) {
+    return NextResponse.json({ error: `${eqRes.rows[0].name} is currently ${eqRes.rows[0].status}.` }, { status: 409 })
+  }
+
+  const conflictRes = await query<{ booking_code: string }>(
+    `SELECT booking_code FROM bookings WHERE equipment_id = $1 AND status IN ('pending','approved','ongoing') AND start_datetime < $3 AND end_datetime > $2 LIMIT 1`,
+    [d.equipment_id, start.toISOString(), end.toISOString()]
+  )
+  if (conflictRes.rows.length > 0) {
+    return NextResponse.json({ error: `Equipment already booked (${conflictRes.rows[0].booking_code}).` }, { status: 409 })
+  }
+
+  const durationHours = Math.max(1, Math.round(((end.getTime() - start.getTime()) / 3600000) * 100) / 100)
+  const totalAmount = Math.max(0, d.rental_charge - d.discount + d.additional_charges)
+  const balanceAmount = Math.max(0, totalAmount - d.advance_paid)
+  const paymentStatus = d.advance_paid <= 0 ? 'unpaid' : balanceAmount === 0 ? 'paid' : 'partial'
+  const code = generateCode('BK')
+
+  const { rows } = await query(
+    `INSERT INTO bookings (booking_code, farmer_id, field_id, equipment_id, start_datetime, end_datetime, duration_hours, area_to_cover, area_unit, rental_charge, discount, additional_charges, total_amount, advance_paid, balance_amount, status, payment_status, notes, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'pending',$16,$17,$18) RETURNING *`,
+    [code, d.farmer_id, d.field_id || null, d.equipment_id, start.toISOString(), end.toISOString(), durationHours, d.area_to_cover, d.area_unit, d.rental_charge, d.discount, d.additional_charges, totalAmount, d.advance_paid, balanceAmount, paymentStatus, d.notes || null, user.id]
+  )
+  await createInAppNotification({ title: `New Booking ${code}`, message: `Booking created for ${eqRes.rows[0].name}.`, type: 'booking', link: '/bookings', farmer_id: d.farmer_id, booking_id: rows[0].id as string, equipment_id: d.equipment_id })
+  return NextResponse.json({ data: rows[0] }, { status: 201 })
 }
 
 export async function PATCH(request: Request) {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const patchSchema = z.object({
-    id: z.string().uuid(),
-    status: z.enum(['pending', 'approved', 'rejected', 'cancelled', 'ongoing', 'completed']),
-  })
-  const parsed = patchSchema.safeParse(await request.json())
+  const { errorResponse } = await requireAuth()
+  if (errorResponse) return errorResponse
+  const parsed = z.object({ id: z.string().uuid(), status: z.enum(['pending', 'approved', 'rejected', 'cancelled', 'ongoing', 'completed']) }).safeParse(await request.json())
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
-
-  const { data, error } = await supabase
-    .from('bookings')
-    .update({ status: parsed.data.status })
-    .eq('id', parsed.data.id)
-    .select()
-    .single()
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-
-  await createInAppNotification(supabase, {
-    title: `Booking ${data.booking_code} Updated`,
-    message: `Booking status changed to ${parsed.data.status}.`,
-    type: 'booking',
-    priority: 'medium',
-    link: '/bookings',
-    farmer_id: data.farmer_id,
-    booking_id: data.id,
-    equipment_id: data.equipment_id,
-  })
-
-  return NextResponse.json({ data })
+  const { rows } = await query('UPDATE bookings SET status = $2, updated_at = NOW() WHERE id = $1 RETURNING *', [parsed.data.id, parsed.data.status])
+  return NextResponse.json({ data: rows[0] })
 }

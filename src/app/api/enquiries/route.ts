@@ -1,61 +1,33 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth } from '@/lib/api/auth'
+import { query } from '@/lib/db'
 import { generateCode } from '@/lib/utils'
 
-const enquirySchema = z.object({
-  farmer_id: z.string().uuid().optional().nullable(),
+const schema = z.object({
   caller_name: z.string().min(2).max(120),
   mobile: z.string().min(8).max(20),
-  village_id: z.string().uuid().optional().nullable(),
   source: z.enum(['call', 'missed_call', 'whatsapp', 'walk_in', 'web', 'other']).default('call'),
-  equipment_interest: z.string().max(120).optional().nullable(),
-  crop_type: z.string().max(80).optional().nullable(),
-  area_acres: z.number().min(0).optional().nullable(),
+  equipment_interest: z.string().optional().nullable(),
   follow_up_date: z.string().optional().nullable(),
-  status: z.enum(['new', 'follow_up', 'converted', 'closed']).default('new'),
-  notes: z.string().max(500).optional().nullable(),
 })
 
 export async function GET() {
-  const { supabase, errorResponse } = await requireAuth()
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
-  const { data, error } = await supabase
-    .from('enquiries')
-    .select('*, village:villages(name)')
-    .order('created_at', { ascending: false })
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data })
+  const { rows } = await query('SELECT * FROM enquiries ORDER BY created_at DESC')
+  return NextResponse.json({ data: rows })
 }
 
 export async function POST(request: Request) {
-  const { supabase, errorResponse } = await requireAuth()
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
-  const parsed = enquirySchema.safeParse(await request.json())
+  const parsed = schema.safeParse(await request.json())
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
-
-  const { data, error } = await supabase
-    .from('enquiries')
-    .insert({ ...parsed.data, enquiry_code: generateCode('ENQ') })
-    .select()
-    .single()
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data }, { status: 201 })
-}
-
-export async function PATCH(request: Request) {
-  const { supabase, errorResponse } = await requireAuth()
-  if (errorResponse) return errorResponse
-
-  const parsed = enquirySchema.partial().extend({ id: z.string().uuid() }).safeParse(await request.json())
-  if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
-
-  const { id, ...updates } = parsed.data
-  const { data, error } = await supabase.from('enquiries').update(updates).eq('id', id).select().single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data })
+  const d = parsed.data
+  const { rows } = await query(
+    `INSERT INTO enquiries (enquiry_code, caller_name, mobile, source, equipment_interest, follow_up_date) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+    [generateCode('ENQ'), d.caller_name, d.mobile, d.source, d.equipment_interest || null, d.follow_up_date || null]
+  )
+  return NextResponse.json({ data: rows[0] }, { status: 201 })
 }

@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth } from '@/lib/api/auth'
+import { query } from '@/lib/db'
 import { generateCode } from '@/lib/utils'
 
-const farmerCreateSchema = z.object({
+const farmerSchema = z.object({
   full_name: z.string().min(2).max(120),
   mobile: z.string().min(8).max(20),
   alternate_mobile: z.string().max(20).optional().nullable(),
@@ -16,74 +17,51 @@ const farmerCreateSchema = z.object({
   notes: z.string().max(500).optional().nullable(),
 })
 
-const farmerUpdateSchema = farmerCreateSchema.partial().extend({
-  id: z.string().uuid(),
-})
-
-export async function GET(request: Request) {
-  const { supabase, errorResponse } = await requireAuth()
+export async function GET() {
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
-  const { searchParams } = new URL(request.url)
-  const q = searchParams.get('q')?.trim()
-
-  let query = supabase
-    .from('farmers')
-    .select('*, village:villages(id, name, district)')
-    .eq('is_archived', false)
-    .order('created_at', { ascending: false })
-
-  if (q) {
-    query = query.or(`full_name.ilike.%${q}%,mobile.ilike.%${q}%,farmer_code.ilike.%${q}%`)
+  try {
+    const { rows } = await query(
+      `SELECT f.*, v.name AS village_name FROM farmers f LEFT JOIN villages v ON v.id = f.village_id WHERE f.is_archived = FALSE ORDER BY f.created_at DESC`
+    )
+    return NextResponse.json({ data: rows })
+  } catch {
+    return NextResponse.json({ error: 'Database unavailable' }, { status: 503 })
   }
-
-  const { data, error } = await query
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data })
 }
 
 export async function POST(request: Request) {
-  const { supabase, errorResponse } = await requireAuth()
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
-  const parsed = farmerCreateSchema.safeParse(await request.json())
-  if (!parsed.success) {
-    return NextResponse.json({ error: 'Validation failed', details: parsed.error.flatten() }, { status: 400 })
-  }
-
-  const { data, error } = await supabase
-    .from('farmers')
-    .insert({ ...parsed.data, farmer_code: generateCode('FRM') })
-    .select()
-    .single()
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data }, { status: 201 })
+  const parsed = farmerSchema.safeParse(await request.json())
+  if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
+  const d = parsed.data
+  const { rows } = await query(
+    `INSERT INTO farmers (farmer_code, full_name, mobile, alternate_mobile, address, village_id, district, state, id_type, id_number, notes)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+    [generateCode('FRM'), d.full_name, d.mobile, d.alternate_mobile || null, d.address || null, d.village_id || null, d.district || null, d.state, d.id_type || null, d.id_number || null, d.notes || null]
+  )
+  return NextResponse.json({ data: rows[0] }, { status: 201 })
 }
 
 export async function PATCH(request: Request) {
-  const { supabase, errorResponse } = await requireAuth()
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
-  const parsed = farmerUpdateSchema.safeParse(await request.json())
-  if (!parsed.success) {
-    return NextResponse.json({ error: 'Validation failed', details: parsed.error.flatten() }, { status: 400 })
-  }
-
-  const { id, ...updates } = parsed.data
-  const { data, error } = await supabase.from('farmers').update(updates).eq('id', id).select().single()
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ data })
+  const parsed = farmerSchema.partial().extend({ id: z.string().uuid() }).safeParse(await request.json())
+  if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
+  const { id, full_name, mobile, district, address } = parsed.data
+  const { rows } = await query(
+    `UPDATE farmers SET full_name = COALESCE($2, full_name), mobile = COALESCE($3, mobile), district = COALESCE($4, district), address = COALESCE($5, address), updated_at = NOW() WHERE id = $1 RETURNING *`,
+    [id, full_name ?? null, mobile ?? null, district ?? null, address ?? null]
+  )
+  return NextResponse.json({ data: rows[0] })
 }
 
 export async function DELETE(request: Request) {
-  const { supabase, errorResponse } = await requireAuth()
+  const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-
   const id = new URL(request.url).searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 })
-
-  const { error } = await supabase.from('farmers').update({ is_archived: true }).eq('id', id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  await query('UPDATE farmers SET is_archived = TRUE WHERE id = $1', [id])
   return NextResponse.json({ success: true })
 }
