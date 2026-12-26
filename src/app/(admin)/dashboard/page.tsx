@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import {
   Users,
   CalendarCheck,
@@ -9,6 +10,9 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  Plus,
+  Fuel,
+  FileText,
 } from 'lucide-react'
 import {
   ResponsiveContainer,
@@ -159,6 +163,28 @@ export default function DashboardPage() {
       <PageHeader
         title="Operations Dashboard"
         description="Real-time overview of machinery rentals, field work, and financial performance"
+        actions={
+          <>
+            <Link
+              href="/bookings"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 px-3.5 py-2 text-xs font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 hover:brightness-110 transition"
+            >
+              <Plus className="h-3.5 w-3.5" /> New Booking
+            </Link>
+            <Link
+              href="/fuel"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 transition"
+            >
+              <Fuel className="h-3.5 w-3.5 text-cyan-400" /> Log Fuel
+            </Link>
+            <Link
+              href="/invoices"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 transition"
+            >
+              <FileText className="h-3.5 w-3.5 text-emerald-400" /> New Invoice
+            </Link>
+          </>
+        }
       />
 
       {/* KPI Grid */}

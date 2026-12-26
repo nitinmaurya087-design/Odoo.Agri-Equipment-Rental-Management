@@ -3,12 +3,13 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Eye, EyeOff, Loader2, UserPlus, CheckCircle2, AlertCircle } from 'lucide-react'
-import { createClient } from '@/lib/supabase/client'
+import { Eye, EyeOff, Loader2, UserPlus, CheckCircle2, AlertCircle, Database } from 'lucide-react'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { LiquidAuthShell } from '@/components/auth/LiquidAuthShell'
 
 export default function SignupPage() {
   const router = useRouter()
+  const configured = isSupabaseConfigured()
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
@@ -22,6 +23,13 @@ export default function SignupPage() {
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
+
+    if (!configured) {
+      setError(
+        'Supabase is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in Vercel Environment Variables (or .env.local), then redeploy.'
+      )
+      return
+    }
 
     if (password.length < 6) {
       setError('Password must be at least 6 characters long.')
@@ -68,6 +76,20 @@ export default function SignupPage() {
       title="Create your account"
       subtitle="Register as an administrator or operations staff member"
     >
+      {!configured && (
+        <div className="mb-4 flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200">
+          <Database className="h-4 w-4 shrink-0 mt-0.5 text-amber-400" />
+          <div>
+            <p className="font-semibold text-amber-300">Database Setup Required</p>
+            <p className="mt-0.5 text-amber-100/80">
+              Account creation requires <code className="font-mono text-[11px]">NEXT_PUBLIC_SUPABASE_URL</code> and{' '}
+              <code className="font-mono text-[11px]">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> configured in Vercel /{' '}
+              <code className="font-mono text-[11px]">.env.local</code>.
+            </p>
+          </div>
+        </div>
+      )}
+
       {success ? (
         <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-5 text-center">
           <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-400" />

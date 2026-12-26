@@ -3,12 +3,13 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Eye, EyeOff, Loader2, LogIn, AlertCircle } from 'lucide-react'
-import { createClient } from '@/lib/supabase/client'
+import { Eye, EyeOff, Loader2, LogIn, AlertCircle, Database } from 'lucide-react'
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/client'
 import { LiquidAuthShell } from '@/components/auth/LiquidAuthShell'
 
 export default function LoginPage() {
   const router = useRouter()
+  const configured = isSupabaseConfigured()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -18,8 +19,15 @@ export default function LoginPage() {
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
-    setLoading(true)
 
+    if (!configured) {
+      setError(
+        'Supabase is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in Vercel Environment Variables (or .env.local), then redeploy.'
+      )
+      return
+    }
+
+    setLoading(true)
     try {
       const supabase = createClient()
       const { error: signInError } = await supabase.auth.signInWithPassword({
@@ -32,7 +40,10 @@ export default function LoginPage() {
         return
       }
 
-      router.push('/dashboard')
+      const params = new URLSearchParams(window.location.search)
+      const next = params.get('next') || '/dashboard'
+      const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard'
+      router.push(safeNext)
       router.refresh()
     } catch {
       setError('Unable to sign in. Please check your credentials and try again.')
@@ -44,8 +55,22 @@ export default function LoginPage() {
   return (
     <LiquidAuthShell
       title="Welcome back"
-      subtitle="Sign in to access your KrishiFleet OS dashboard"
+      subtitle="Sign in to access your KrishiFleet OS command center"
     >
+      {!configured && (
+        <div className="mb-4 flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200">
+          <Database className="h-4 w-4 shrink-0 mt-0.5 text-amber-400" />
+          <div>
+            <p className="font-semibold text-amber-300">Database Setup Required</p>
+            <p className="mt-0.5 text-amber-100/80">
+              Authentication requires <code className="font-mono text-[11px]">NEXT_PUBLIC_SUPABASE_URL</code> and{' '}
+              <code className="font-mono text-[11px]">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> configured in Vercel /{' '}
+              <code className="font-mono text-[11px]">.env.local</code>.
+            </p>
+          </div>
+        </div>
+      )}
+
       <form onSubmit={handleLogin} className="space-y-4">
         {error && (
           <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
@@ -55,14 +80,14 @@ export default function LoginPage() {
         )}
 
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-slate-300">Email</label>
+          <label className="mb-1.5 block text-xs font-medium text-slate-300">Email address</label>
           <input
             type="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="admin@krishifleet.in"
-            className="w-full rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400/60 focus:outline-none focus:ring-2 focus:ring-emerald-400/20"
+            placeholder="admin@yourdomain.com"
+            className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400/60 focus:outline-none focus:ring-2 focus:ring-emerald-400/20"
           />
         </div>
 
@@ -71,7 +96,7 @@ export default function LoginPage() {
             <label className="text-xs font-medium text-slate-300">Password</label>
             <Link
               href="/forgot-password"
-              className="text-xs text-emerald-400 hover:text-emerald-300"
+              className="text-xs text-emerald-400 hover:text-emerald-300 transition-colors"
             >
               Forgot password?
             </Link>
@@ -83,7 +108,7 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter your password"
-              className="w-full rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 pr-10 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400/60 focus:outline-none focus:ring-2 focus:ring-emerald-400/20"
+              className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 pr-10 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400/60 focus:outline-none focus:ring-2 focus:ring-emerald-400/20"
             />
             <button
               type="button"
@@ -99,16 +124,16 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={loading}
-          className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 hover:opacity-95 disabled:opacity-60 transition"
+          className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 hover:brightness-110 disabled:opacity-60 transition"
         >
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
-          {loading ? 'Signing in...' : 'Sign In'}
+          {loading ? 'Signing in...' : 'Sign In to Dashboard'}
         </button>
 
         <p className="pt-2 text-center text-xs text-slate-400">
-          Don&apos;t have an account?{' '}
+          Need an account?{' '}
           <Link href="/signup" className="font-medium text-emerald-400 hover:text-emerald-300">
-            Create account
+            Create first admin account
           </Link>
         </p>
       </form>
