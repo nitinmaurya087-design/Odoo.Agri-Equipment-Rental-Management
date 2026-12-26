@@ -43,6 +43,7 @@ const PRIMARY_TABS: PillNavItem[] = [
   { href: '/demo/operators', label: 'Operators' },
   { href: '/demo/billing', label: 'Billing' },
   { href: '/demo/maintenance', label: 'Maintenance' },
+  { href: '/demo/map', label: 'Map' },
   { href: '/demo/reports', label: 'Reports' },
 ]
 
@@ -54,6 +55,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/demo/operators': 'Operators & Jobs',
   '/demo/billing': 'Billing & Payments',
   '/demo/maintenance': 'Maintenance',
+  '/demo/map': 'Fleet GPS Map',
   '/demo/reports': 'Reports',
   '/demo/settings': 'Settings',
 }
