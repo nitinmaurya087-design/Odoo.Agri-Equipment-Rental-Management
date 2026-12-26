@@ -29,32 +29,36 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { useSession, signOut } from '@/lib/auth-client'
+import { useLanguage } from '@/components/i18n/LanguageProvider'
+import { LanguageSwitcher } from '@/components/i18n/LanguageSwitcher'
+import type { TranslationKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-const NAV_ITEMS = [
-  { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-  { label: 'Map', href: '/dashboard/map', icon: Compass },
-  { label: 'Farmers', href: '/farmers', icon: Users },
-  { label: 'Villages & Fields', href: '/villages', icon: MapPin },
-  { label: 'Bookings', href: '/bookings', icon: CalendarCheck },
-  { label: 'Scheduling & Allocation', href: '/scheduling', icon: CalendarClock },
-  { label: 'Equipment', href: '/equipment', icon: Tractor },
-  { label: 'Operators', href: '/operators', icon: HardHat },
-  { label: 'Jobs & Field Work', href: '/jobs', icon: Briefcase },
-  { label: 'Small Tools Rental', href: '/tools', icon: Wrench },
-  { label: 'Maintenance & Inventory', href: '/maintenance', icon: AlertTriangle },
-  { label: 'Fuel / Diesel', href: '/fuel', icon: Fuel },
-  { label: 'Billing & Invoices', href: '/invoices', icon: FileText },
-  { label: 'Payments & Farmer Dues', href: '/payments', icon: IndianRupee },
-  { label: 'Operator Payouts', href: '/payouts', icon: Wallet },
-  { label: 'Subsidy Tracking', href: '/subsidy', icon: Landmark },
-  { label: 'Reports & Analytics', href: '/reports', icon: BarChart3 },
-  { label: 'Notifications & Alerts', href: '/notifications', icon: Bell },
+const NAV_ITEMS: { key: TranslationKey; href: string; icon: typeof LayoutDashboard }[] = [
+  { key: 'nav.dashboard', href: '/dashboard', icon: LayoutDashboard },
+  { key: 'nav.map', href: '/dashboard/map', icon: Compass },
+  { key: 'nav.farmers', href: '/farmers', icon: Users },
+  { key: 'nav.villages', href: '/villages', icon: MapPin },
+  { key: 'nav.bookings', href: '/bookings', icon: CalendarCheck },
+  { key: 'nav.scheduling', href: '/scheduling', icon: CalendarClock },
+  { key: 'nav.equipment', href: '/equipment', icon: Tractor },
+  { key: 'nav.operators', href: '/operators', icon: HardHat },
+  { key: 'nav.jobs', href: '/jobs', icon: Briefcase },
+  { key: 'nav.tools', href: '/tools', icon: Wrench },
+  { key: 'nav.maintenance', href: '/maintenance', icon: AlertTriangle },
+  { key: 'nav.fuel', href: '/fuel', icon: Fuel },
+  { key: 'nav.invoices', href: '/invoices', icon: FileText },
+  { key: 'nav.payments', href: '/payments', icon: IndianRupee },
+  { key: 'nav.payouts', href: '/payouts', icon: Wallet },
+  { key: 'nav.subsidy', href: '/subsidy', icon: Landmark },
+  { key: 'nav.reports', href: '/reports', icon: BarChart3 },
+  { key: 'nav.notifications', href: '/notifications', icon: Bell },
 ]
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
+  const { t } = useLanguage()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const { data: sessionData } = useSession()
   const userEmail = sessionData?.user?.email || 'Not signed in'
@@ -144,7 +148,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 )}
               >
                 <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-emerald-400' : 'text-slate-400')} />
-                <span className="truncate">{item.label}</span>
+                <span className="truncate">{t(item.key)}</span>
               </Link>
             )
           })}
@@ -159,7 +163,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-300 hover:bg-rose-500/20 transition"
             >
               <LogOut className="h-3.5 w-3.5" />
-              Sign Out
+              {t('nav.signOut')}
             </button>
           </div>
         </div>
@@ -179,11 +183,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-400">
               <span>Admin</span>
               <ChevronRight className="h-3.5 w-3.5" />
-              <span className="font-medium text-slate-200">{currentNav?.label || 'Overview'}</span>
+              <span className="font-medium text-slate-200">{currentNav ? t(currentNav.key) : t('nav.overview')}</span>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
+            <LanguageSwitcher variant="dark" />
             <form onSubmit={handleGlobalSearch} className="relative hidden md:block">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input

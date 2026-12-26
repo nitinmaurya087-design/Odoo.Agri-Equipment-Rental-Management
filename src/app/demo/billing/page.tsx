@@ -1,8 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { Plus, IndianRupee, Eye, AlertCircle, Printer } from 'lucide-react'
+import { Plus, IndianRupee, Eye, AlertCircle, Printer, Download } from 'lucide-react'
 import { useDemo } from '@/components/demo/DemoContext'
+import { useLanguage } from '@/components/i18n/LanguageProvider'
+import { downloadInvoiceFile, openPrintableInvoice } from '@/lib/invoice-pdf'
 import type { DemoInvoice, DemoPayment } from '@/lib/demo-data'
 import { formatINR } from '@/lib/utils'
 import { PageHeader, StatusBadge, DemoModal, SampleNotice, KpiCard } from '@/components/demo/DemoUI'
@@ -10,9 +12,11 @@ import { ReceiptPrinter } from '@/components/ui/receipt-printer'
 
 export default function DemoBillingPage() {
   const { invoices, payments, bookings, recordPayment, addInvoice } = useDemo()
+  const { lang, t, formatCurrency } = useLanguage()
+  const [invoiceLang, setInvoiceLang] = useState<'en' | 'hi'>(lang)
   const [tab, setTab] = useState<'invoices' | 'payments'>('invoices')
   const [selectedInv, setSelectedInv] = useState<DemoInvoice | null>(null)
-  const [printerInvId, setPrinterInvId] = useState<string>(invoices[0]?.id || '')
+  const [printerInvId] = useState<string>(invoices[0]?.id || '')
   const [payTarget, setPayTarget] = useState<DemoInvoice | null>(null)
   const [payAmount, setPayAmount] = useState('')
   const [payMethod, setPayMethod] = useState<DemoPayment['method']>('UPI')
@@ -79,17 +83,28 @@ export default function DemoBillingPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Billing & Payments"
-        subtitle="Generate GST-free agricultural invoices, record Cash/UPI payments, and track farmer dues."
+        title={t('invoice.title')}
+        subtitle={lang === 'hi' ? 'GST-मुक्त कृषि बिल बनाएं, नकद/UPI भुगतान दर्ज करें और PDF डाउनलोड करें।' : 'Generate GST-free agricultural invoices, record Cash/UPI payments, and export English/Hindi PDFs.'}
         action={
-          <button
-            type="button"
-            onClick={() => setNewInvOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700"
-          >
-            <Plus className="h-4 w-4" />
-            Create Invoice
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label={t('invoice.language')}
+              value={invoiceLang}
+              onChange={(e) => setInvoiceLang(e.target.value as 'en' | 'hi')}
+              className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-700"
+            >
+              <option value="en">PDF: English</option>
+              <option value="hi">PDF: हिंदी</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => setNewInvOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700"
+            >
+              <Plus className="h-4 w-4" />
+              {t('invoice.create')}
+            </button>
+          </div>
         }
       />
 
@@ -97,23 +112,23 @@ export default function DemoBillingPage() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <KpiCard
-          label="Total Billed (GST-Free)"
-          value={formatINR(totalBilled)}
-          hint={`${invoices.length} invoices`}
+          label={t('invoice.totalBilled')}
+          value={formatCurrency(totalBilled)}
+          hint={`${invoices.length} ${t('nav.invoices').toLowerCase()}`}
           icon={<IndianRupee className="h-5 w-5" />}
           tone="sky"
         />
         <KpiCard
-          label="Total Collected"
-          value={formatINR(totalCollected)}
-          hint={`${payments.length} receipts`}
+          label={t('invoice.totalCollected')}
+          value={formatCurrency(totalCollected)}
+          hint={`${payments.length} ${t('nav.payments').toLowerCase()}`}
           icon={<IndianRupee className="h-5 w-5" />}
           tone="green"
         />
         <KpiCard
-          label="Outstanding Dues"
-          value={formatINR(totalOutstanding)}
-          hint={`${invoices.filter((i) => i.total - i.paidAmount > 0).length} pending invoices`}
+          label={t('invoice.pendingDues')}
+          value={formatCurrency(totalOutstanding)}
+          hint={`${invoices.filter((i) => i.total - i.paidAmount > 0).length} ${t('status.pending').toLowerCase()}`}
           icon={<IndianRupee className="h-5 w-5" />}
           tone={totalOutstanding > 0 ? 'rose' : 'green'}
         />
@@ -188,16 +203,21 @@ export default function DemoBillingPage() {
                           <div className="flex items-center justify-end gap-1.5">
                             <button
                               type="button"
-                              onClick={() => setPrinterInvId(inv.id)}
-                              className={`rounded-lg border p-1.5 transition ${
-                                isActivePrint
-                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                                  : 'border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'
-                              }`}
-                              title="Load into Receipt Printer"
-                              aria-label={`Print ${inv.invoiceNo}`}
+                              onClick={() => openPrintableInvoice(inv, invoiceLang)}
+                              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"
+                              title={t('invoice.print')}
+                              aria-label={`${t('invoice.print')} ${inv.invoiceNo}`}
                             >
                               <Printer className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => downloadInvoiceFile(inv, invoiceLang)}
+                              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-sky-50 hover:text-sky-700"
+                              title={t('invoice.downloadPdf')}
+                              aria-label={`${t('invoice.downloadPdf')} ${inv.invoiceNo}`}
+                            >
+                              <Download className="h-3.5 w-3.5" />
                             </button>
                             <button
                               type="button"
@@ -213,7 +233,7 @@ export default function DemoBillingPage() {
                                 onClick={() => openPayModal(inv)}
                                 className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700 whitespace-nowrap"
                               >
-                                Record Payment
+                                {t('invoice.recordPayment')}
                               </button>
                             )}
                           </div>

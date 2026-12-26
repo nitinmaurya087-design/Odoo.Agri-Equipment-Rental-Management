@@ -23,6 +23,9 @@ import {
   ShieldAlert,
 } from 'lucide-react'
 import { useDemo } from '@/components/demo/DemoContext'
+import { useLanguage } from '@/components/i18n/LanguageProvider'
+import { LanguageSwitcher } from '@/components/i18n/LanguageSwitcher'
+import type { TranslationKey } from '@/lib/i18n'
 import { DemoModal, ToastBanner } from '@/components/demo/DemoUI'
 import {
   CORBEL_STYLE,
@@ -36,29 +39,29 @@ import {
   type PillNavItem,
 } from '@/components/demo/CorbelPrimitives'
 
-const PRIMARY_TABS: PillNavItem[] = [
-  { href: '/demo', label: 'Overview' },
-  { href: '/demo/bookings', label: 'Bookings' },
-  { href: '/demo/equipment', label: 'Equipment' },
-  { href: '/demo/farmers', label: 'Farmers' },
-  { href: '/demo/operators', label: 'Operators' },
-  { href: '/demo/billing', label: 'Billing' },
-  { href: '/demo/maintenance', label: 'Maintenance' },
-  { href: '/demo/map', label: 'Map' },
-  { href: '/demo/reports', label: 'Reports' },
+const PRIMARY_TAB_KEYS: { href: string; key: TranslationKey }[] = [
+  { href: '/demo', key: 'nav.overview' },
+  { href: '/demo/bookings', key: 'nav.bookings' },
+  { href: '/demo/equipment', key: 'nav.equipment' },
+  { href: '/demo/farmers', key: 'nav.farmers' },
+  { href: '/demo/operators', key: 'nav.operators' },
+  { href: '/demo/billing', key: 'nav.billing' },
+  { href: '/demo/maintenance', key: 'nav.maintenance' },
+  { href: '/demo/map', key: 'nav.map' },
+  { href: '/demo/reports', key: 'nav.reports' },
 ]
 
-const PAGE_TITLES: Record<string, string> = {
-  '/demo': 'Dashboard',
-  '/demo/farmers': 'Farmers',
-  '/demo/equipment': 'Equipment',
-  '/demo/bookings': 'Bookings',
-  '/demo/operators': 'Operators & Jobs',
-  '/demo/billing': 'Billing & Payments',
-  '/demo/maintenance': 'Maintenance',
-  '/demo/map': 'Fleet GPS Map',
-  '/demo/reports': 'Reports',
-  '/demo/settings': 'Settings',
+const PAGE_TITLE_KEYS: Record<string, TranslationKey> = {
+  '/demo': 'nav.dashboard',
+  '/demo/farmers': 'nav.farmers',
+  '/demo/equipment': 'nav.equipment',
+  '/demo/bookings': 'nav.bookings',
+  '/demo/operators': 'nav.jobs',
+  '/demo/billing': 'invoice.title',
+  '/demo/maintenance': 'nav.maintenance',
+  '/demo/map': 'map.title',
+  '/demo/reports': 'nav.reports',
+  '/demo/settings': 'nav.settings',
 }
 
 const PALETTES: CorbelPalette[] = ['sage', 'mono', 'pastel', 'ocean']
@@ -75,6 +78,7 @@ const WORKFLOW_STEPS = [
 export function DemoShell({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
+  const { t } = useLanguage()
   const { resetDemoData, toast, clearToast, activities, bookings, equipment } = useDemo()
 
   const [theme, setTheme] = useState<CorbelTheme>('light')
@@ -88,15 +92,17 @@ export function DemoShell({ children }: { children: ReactNode }) {
   ).length
   const liveFleet = equipment.filter((e) => e.status === 'Booked').length + activeBookingsCount
 
-  const tabsWithCounts = PRIMARY_TABS.map((t) =>
-    t.href === '/demo/bookings' ? { ...t, count: activeBookingsCount } : t
-  )
+  const tabsWithCounts: PillNavItem[] = PRIMARY_TAB_KEYS.map((item) => ({
+    href: item.href,
+    label: t(item.key),
+    ...(item.href === '/demo/bookings' ? { count: activeBookingsCount } : {}),
+  }))
 
   const activeHref =
-    PRIMARY_TABS.find((t) => (t.href === '/demo' ? pathname === '/demo' : pathname.startsWith(t.href)))?.href ||
+    PRIMARY_TAB_KEYS.find((tab) => (tab.href === '/demo' ? pathname === '/demo' : pathname.startsWith(tab.href)))?.href ||
     '/demo'
 
-  const pageTitle = PAGE_TITLES[pathname] || 'Dashboard'
+  const pageTitle = t(PAGE_TITLE_KEYS[pathname] || 'nav.dashboard')
 
   function cyclePalette() {
     setPalette((curr) => {
@@ -310,12 +316,13 @@ export function DemoShell({ children }: { children: ReactNode }) {
               </div>
 
               <div className="flex shrink-0 items-center gap-2">
+                <LanguageSwitcher variant="light" />
                 <span
                   className="inline-flex items-center gap-1 rounded-full bg-amber-300/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-950 shadow-xs whitespace-nowrap"
                   title="Interactive preview using clearly labelled sample data. No live database is modified."
                 >
                   <ShieldAlert className="h-3 w-3 shrink-0" />
-                  <span className="hidden sm:inline">DEMO · Sample Data</span>
+                  <span className="hidden sm:inline">{t('nav.demoBadge')}</span>
                   <span className="sm:hidden">DEMO</span>
                 </span>
                 <Link
@@ -323,7 +330,7 @@ export function DemoShell({ children }: { children: ReactNode }) {
                   className="cb-btn h-9 px-3 text-xs hidden sm:inline-flex shrink-0"
                 >
                   <LogIn size={14} />
-                  Sign In
+                  {t('nav.signIn')}
                 </Link>
                 <Link
                   href="/demo/settings"
@@ -396,8 +403,8 @@ export function DemoShell({ children }: { children: ReactNode }) {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   {[
-                    ...PRIMARY_TABS,
-                    { href: '/demo/settings', label: 'Settings' },
+                    ...PRIMARY_TAB_KEYS.map((it) => ({ href: it.href, label: t(it.key) })),
+                    { href: '/demo/settings', label: t('nav.settings') },
                   ].map((item) => (
                     <Link
                       key={item.href}

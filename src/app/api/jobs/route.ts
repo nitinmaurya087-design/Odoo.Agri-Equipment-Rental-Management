@@ -1,37 +1,71 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth } from '@/lib/api/auth'
-import { query } from '@/lib/db'
+import { query, withTransaction } from '@/lib/db'
 import { generateCode } from '@/lib/utils'
 
-const schema = z.object({
+const VALID_TRANSITIONS: Record<string, string[]> = {
+  draft: ['scheduled', 'assigned', 'cancelled'],
+  scheduled: ['assigned', 'in_progress', 'delayed', 'cancelled'],
+  assigned: ['in_progress', 'scheduled', 'cancelled'],
+  in_progress: ['paused', 'completed', 'delayed', 'cancelled'],
+  paused: ['in_progress', 'cancelled'],
+  delayed: ['in_progress', 'completed', 'cancelled'],
+  completed: [],
+  cancelled: [],
+}
+
+const createSchema = z.object({
   farmer_id: z.string().uuid(),
   equipment_id: z.string().uuid(),
   operator_id: z.string().uuid().optional().nullable(),
+  booking_id: z.string().uuid().optional().nullable(),
   job_date: z.string().min(1),
   work_type: z.string().min(2).max(120),
   area_covered: z.number().min(0).default(0),
   operating_hours: z.number().min(0).default(0),
   charges: z.number().min(0).default(0),
+  status: z.enum(['draft', 'scheduled', 'assigned']).default('scheduled'),
+})
+
+const patchSchema = z.object({
+  id: z.string().uuid(),
+  status: z.enum(['draft', 'scheduled', 'assigned', 'in_progress', 'paused', 'completed', 'delayed', 'cancelled']),
+  operator_id: z.string().uuid().optional().nullable(),
+  operating_hours: z.number().min(0).optional(),
+  area_covered: z.number().min(0).optional(),
+  notes: z.string().max(1000).optional().nullable(),
 })
 
 export async function GET() {
   const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-  const { rows } = await query('SELECT * FROM jobs ORDER BY job_date DESC')
+  const { rows } = await query('SELECT * FROM jobs ORDER BY job_date DESC, created_at DESC')
   return NextResponse.json({ data: rows })
 }
 
 export async function POST(request: Request) {
   const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-  const parsed = schema.safeParse(await request.json())
+  const parsed = createSchema.safeParse(await request.json())
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
   const d = parsed.data
+  const initialStatus = d.operator_id && d.status === 'scheduled' ? 'assigned' : d.status
   const { rows } = await query(
     `INSERT INTO jobs (job_code, farmer_id, equipment_id, operator_id, job_date, work_type, area_covered, operating_hours, charges, status)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'scheduled') RETURNING *`,
-    [generateCode('JOB'), d.farmer_id, d.equipment_id, d.operator_id || null, d.job_date, d.work_type, d.area_covered, d.operating_hours, d.charges]
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+    [
+      generateCode('JOB'),
+      d.farmer_id,
+      d.equipment_id,
+      d.operator_id || null,
+      d.job_date,
+      d.work_type,
+      d.area_covered,
+      d.operating_hours,
+      d.charges,
+      initialStatus,
+    ]
   )
   return NextResponse.json({ data: rows[0] }, { status: 201 })
 }
@@ -39,8 +73,42 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-  const parsed = z.object({ id: z.string().uuid(), status: z.enum(['scheduled', 'in_progress', 'completed', 'delayed', 'cancelled']) }).safeParse(await request.json())
+  const parsed = patchSchema.safeParse(await request.json())
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
-  const { rows } = await query('UPDATE jobs SET status = $2, updated_at = NOW() WHERE id = $1 RETURNING *', [parsed.data.id, parsed.data.status])
-  return NextResponse.json({ data: rows[0] })
+  const d = parsed.data
+
+  const result = await withTransaction(async (client) => {
+    const existing = await client.query<{ status: string }>(
+      'SELECT status FROM jobs WHERE id = $1 FOR UPDATE',
+      [d.id]
+    )
+    if (existing.rows.length === 0) return { status: 404 as const, error: 'Field operation not found.' }
+    const currentStatus = existing.rows[0].status
+    if (currentStatus !== d.status) {
+      const allowed = VALID_TRANSITIONS[currentStatus] || []
+      if (!allowed.includes(d.status)) {
+        return {
+          status: 409 as const,
+          error: `Invalid status transition from "${currentStatus}" to "${d.status}".`,
+        }
+      }
+    }
+
+    const updated = await client.query(
+      `UPDATE jobs
+       SET status = $2,
+           operator_id = COALESCE($3, operator_id),
+           operating_hours = COALESCE($4, operating_hours),
+           area_covered = COALESCE($5, area_covered),
+           updated_at = NOW()
+       WHERE id = $1 RETURNING *`,
+      [d.id, d.status, d.operator_id ?? null, d.operating_hours ?? null, d.area_covered ?? null]
+    )
+    return { status: 200 as const, data: updated.rows[0] }
+  })
+
+  if ('error' in result) {
+    return NextResponse.json({ error: result.error }, { status: result.status })
+  }
+  return NextResponse.json({ data: result.data })
 }

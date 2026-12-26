@@ -16,6 +16,20 @@ const invoiceSchema = z.object({
   unit_rate: z.number().min(0),
   additional_charges: z.number().min(0).default(0),
   discount: z.number().min(0).default(0),
+  tax_rate: z.number().min(0).max(28).default(0),
+  due_date: z.string().optional().nullable(),
+  invoice_language: z.enum(['en', 'hi']).default('en'),
+  notes: z.string().optional().nullable(),
+})
+
+const patchSchema = z.object({
+  id: z.string().uuid(),
+  action: z.enum(['finalize', 'update']).default('update'),
+  additional_charges: z.number().min(0).optional(),
+  discount: z.number().min(0).optional(),
+  tax_rate: z.number().min(0).max(28).optional(),
+  due_date: z.string().optional().nullable(),
+  invoice_language: z.enum(['en', 'hi']).optional(),
   notes: z.string().optional().nullable(),
 })
 
@@ -34,7 +48,9 @@ export async function POST(request: Request) {
   const d = parsed.data
 
   const subtotal = Math.round(d.quantity * d.unit_rate * 100) / 100
-  const totalAmount = Math.max(0, Math.round((subtotal + d.additional_charges - d.discount) * 100) / 100)
+  const taxable = Math.max(0, subtotal + d.additional_charges - d.discount)
+  const taxAmount = Math.round(((taxable * d.tax_rate) / 100) * 100) / 100
+  const totalAmount = Math.max(0, Math.round((taxable + taxAmount) * 100) / 100)
   const invNum = generateCode('INV')
 
   const created = await withTransaction(async (client) => {
@@ -46,11 +62,71 @@ export async function POST(request: Request) {
     await client.query(
       `INSERT INTO farmer_ledger_entries (farmer_id, invoice_id, entry_type, description, debit, credit, created_by)
        VALUES ($1,$2,'invoice',$3,$4,0,$5)`,
-      [d.farmer_id, res.rows[0].id, `Invoice ${invNum} (GST-free)`, totalAmount, user.id]
+      [d.farmer_id, res.rows[0].id, `Invoice ${invNum}${d.tax_rate > 0 ? ` (Tax ${d.tax_rate}%)` : ' (GST-free)'}`, totalAmount, user.id]
     )
     return res.rows[0]
   })
 
-  await createInAppNotification({ title: `Invoice ${invNum} Generated`, message: `GST-free invoice of ₹${totalAmount} created.`, type: 'payment', link: '/invoices', farmer_id: d.farmer_id, invoice_id: created.id as string })
+  await createInAppNotification({
+    title: `Invoice ${invNum} Generated`,
+    message: `Invoice of ₹${totalAmount} created (${d.tax_rate > 0 ? `Tax ${d.tax_rate}%` : 'GST-free'}).`,
+    type: 'payment',
+    link: '/invoices',
+    farmer_id: d.farmer_id,
+    invoice_id: created.id as string,
+  })
   return NextResponse.json({ data: created }, { status: 201 })
+}
+
+export async function PATCH(request: Request) {
+  const { user, errorResponse } = await requireAuth()
+  if (errorResponse || !user) return errorResponse!
+  const parsed = patchSchema.safeParse(await request.json())
+  if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
+  const d = parsed.data
+
+  try {
+    const updated = await withTransaction(async (client) => {
+      const currRes = await client.query<{
+        id: string
+        status: string
+        paid_amount: number
+        subtotal: number
+        additional_charges: number
+        discount: number
+      }>('SELECT id, status, paid_amount, subtotal, additional_charges, discount FROM invoices WHERE id = $1 FOR UPDATE', [d.id])
+      if (currRes.rows.length === 0) return { status: 404 as const, error: 'Invoice not found.' }
+      const curr = currRes.rows[0]
+
+      // Prevent silent alteration of paid invoices
+      if (Number(curr.paid_amount) > 0 && d.action === 'update') {
+        return { status: 409 as const, error: 'Cannot alter an invoice after payments have been recorded.' }
+      }
+
+      const additional = d.additional_charges ?? Number(curr.additional_charges)
+      const discount = d.discount ?? Number(curr.discount)
+      const subtotal = Number(curr.subtotal)
+      const taxRate = d.tax_rate ?? 0
+      const taxable = Math.max(0, subtotal + additional - discount)
+      const taxAmount = Math.round(((taxable * taxRate) / 100) * 100) / 100
+      const total = Math.max(0, Math.round((taxable + taxAmount) * 100) / 100)
+      const balance = Math.max(0, Math.round((total - Number(curr.paid_amount)) * 100) / 100)
+
+      const res = await client.query(
+        `UPDATE invoices
+         SET additional_charges = $2, discount = $3, total_amount = $4, balance_amount = $5,
+             notes = COALESCE($6, notes), updated_at = NOW()
+         WHERE id = $1 RETURNING *`,
+        [d.id, additional, discount, total, balance, d.notes ?? null]
+      )
+      return { status: 200 as const, data: res.rows[0] }
+    })
+
+    if ('error' in updated) {
+      return NextResponse.json({ error: updated.error }, { status: updated.status })
+    }
+    return NextResponse.json({ data: updated.data })
+  } catch {
+    return NextResponse.json({ error: 'Failed to update invoice.' }, { status: 500 })
+  }
 }

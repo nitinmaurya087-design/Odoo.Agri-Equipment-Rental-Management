@@ -24,6 +24,7 @@ import {
   Route as RouteIcon,
 } from 'lucide-react'
 import { useDemo } from '@/components/demo/DemoContext'
+import { useLanguage } from '@/components/i18n/LanguageProvider'
 import {
   MAP_TILE_PROVIDERS,
   createAccuracyCirclePolygon,
@@ -144,6 +145,7 @@ function buildStyle(style: MapBaseStyle, is3D: boolean): maplibregl.StyleSpecifi
 
 export function DemoMapClient() {
   const { equipment, operators, farmers, bookings } = useDemo()
+  const { t } = useLanguage()
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const userMarkerRef = useRef<maplibregl.Marker | null>(null)
@@ -507,12 +509,9 @@ export function DemoMapClient() {
     <div className="flex flex-col gap-4">
       {/* Banner */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/70 bg-amber-50/90 px-4 py-2.5 text-xs text-amber-900">
-        <span>
-          <b>DEMO MAP:</b> Equipment, operator, farmer & booking pins show sample village coordinates. Your{' '}
-          <b>Locate Me / Start GPS Tracking</b> button uses your <b>real device GPS</b>.
-        </span>
+        <span>{t('map.demoBanner')}</span>
         <Link href="/dashboard/map" className="font-semibold underline hover:text-amber-700">
-          Open Production Map →
+          {t('map.openModule')} →
         </Link>
       </div>
 
@@ -527,7 +526,7 @@ export function DemoMapClient() {
             }`}
           >
             <MapIcon className="h-3.5 w-3.5" />
-            2D Map
+            {t('map.mode2d')}
           </button>
           <button
             type="button"
@@ -537,7 +536,7 @@ export function DemoMapClient() {
             }`}
           >
             <Mountain className="h-3.5 w-3.5" />
-            3D Terrain
+            {t('map.mode3d')}
           </button>
 
           <div className="mx-1 hidden h-5 w-px bg-stone-200 sm:block" />
@@ -550,10 +549,10 @@ export function DemoMapClient() {
               onChange={(e) => setBaseStyle(e.target.value as MapBaseStyle)}
               className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-800 focus:border-emerald-600 focus:outline-none"
             >
-              <option value="osm">Street (OSM)</option>
-              <option value="satellite">Satellite (Esri)</option>
-              <option value="hybrid">Hybrid (Esri)</option>
-              <option value="terrain">Terrain (OpenTopo)</option>
+              <option value="osm">{t('map.layerStreet')}</option>
+              <option value="satellite">{t('map.layerSatellite')}</option>
+              <option value="hybrid">{t('map.layerHybrid')}</option>
+              <option value="terrain">{t('map.layerTerrain')}</option>
             </select>
           </div>
         </div>
@@ -565,7 +564,7 @@ export function DemoMapClient() {
             className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 transition"
           >
             <Crosshair className="h-3.5 w-3.5" />
-            Locate Me
+            {t('map.locateMe')}
           </button>
           {!tracking ? (
             <button
@@ -574,7 +573,7 @@ export function DemoMapClient() {
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition"
             >
               <Play className="h-3.5 w-3.5" />
-              Start GPS Tracking
+              {t('map.startTracking')}
             </button>
           ) : (
             <button
@@ -583,7 +582,7 @@ export function DemoMapClient() {
               className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 transition"
             >
               <Square className="h-3.5 w-3.5" />
-              Stop Tracking
+              {t('map.stopTracking')}
             </button>
           )}
           <button
