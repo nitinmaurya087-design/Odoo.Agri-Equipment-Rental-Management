@@ -37,10 +37,11 @@ describe('Live GPS tracking validation, security & lifecycle', () => {
     expect(route).toContain('status: 403')
     expect(route).toContain('z.number().finite().min(-90).max(90)')
     expect(route).toContain('z.number().finite().min(-180).max(180)')
+    expect(route).toContain('Invalid JSON payload.')
     expect(route).toContain('operator_location_updates')
   })
 
-  it('implements watchPosition, clearWatch cleanup, error handling, and live/last_known states in FleetMapClient', () => {
+  it('implements watchPosition, clearWatch cleanup, ref-based operator sync, error handling, and live/last_known states in FleetMapClient', () => {
     const src = fs.readFileSync(
       path.resolve(process.cwd(), 'src/components/map/FleetMapClient.tsx'),
       'utf8'
@@ -48,6 +49,7 @@ describe('Live GPS tracking validation, security & lifecycle', () => {
     expect(src).toContain('navigator.geolocation.getCurrentPosition')
     expect(src).toContain('navigator.geolocation.watchPosition')
     expect(src).toContain('navigator.geolocation.clearWatch')
+    expect(src).toContain('selectedOperatorIdRef.current')
     expect(src).toContain('PERMISSION_DENIED')
     expect(src).toContain('TIMEOUT')
     expect(src).toContain('window.isSecureContext')

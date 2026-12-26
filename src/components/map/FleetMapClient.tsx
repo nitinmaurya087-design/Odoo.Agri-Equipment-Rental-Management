@@ -144,8 +144,13 @@ export function FleetMapClient() {
   } | null>(null)
   const [tracking, setTracking] = useState(false)
   const [selectedOperatorId, setSelectedOperatorId] = useState<string>('')
+  const selectedOperatorIdRef = useRef<string>('')
   const [syncStatus, setSyncStatus] = useState<string | null>(null)
   const hasCenteredOnLiveFixRef = useRef(false)
+
+  useEffect(() => {
+    selectedOperatorIdRef.current = selectedOperatorId
+  }, [selectedOperatorId])
 
   const isValidCoords = (lat: number, lng: number) =>
     Number.isFinite(lat) && lat >= -90 && lat <= 90 && Number.isFinite(lng) && lng >= -180 && lng <= 180
@@ -478,8 +483,8 @@ export function FleetMapClient() {
           zoom: 14,
           duration: 850,
         })
-        if (selectedOperatorId) {
-          void persistOperatorLocation(selectedOperatorId, {
+        if (selectedOperatorIdRef.current) {
+          void persistOperatorLocation(selectedOperatorIdRef.current, {
             action: 'update',
             latitude: next.latitude,
             longitude: next.longitude,
@@ -494,7 +499,7 @@ export function FleetMapClient() {
       },
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
     )
-  }, [persistOperatorLocation, selectedOperatorId])
+  }, [persistOperatorLocation])
 
   const startTracking = useCallback(() => {
     setGpsError(null)
@@ -538,8 +543,8 @@ export function FleetMapClient() {
             duration: 850,
           })
         }
-        if (selectedOperatorId) {
-          void persistOperatorLocation(selectedOperatorId, {
+        if (selectedOperatorIdRef.current) {
+          void persistOperatorLocation(selectedOperatorIdRef.current, {
             action: 'update',
             latitude: next.latitude,
             longitude: next.longitude,
@@ -559,7 +564,7 @@ export function FleetMapClient() {
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
     )
-  }, [persistOperatorLocation, selectedOperatorId])
+  }, [persistOperatorLocation])
 
   const stopTracking = useCallback(() => {
     if (watchIdRef.current !== null && navigator.geolocation) {
@@ -569,10 +574,10 @@ export function FleetMapClient() {
     setTracking(false)
     setGpsState('stopped')
     setDevicePos((prev) => (prev ? { ...prev, source: 'last_known' } : null))
-    if (selectedOperatorId) {
-      void persistOperatorLocation(selectedOperatorId, { action: 'stop' })
+    if (selectedOperatorIdRef.current) {
+      void persistOperatorLocation(selectedOperatorIdRef.current, { action: 'stop' })
     }
-  }, [persistOperatorLocation, selectedOperatorId])
+  }, [persistOperatorLocation])
 
   useEffect(() => {
     return () => {

@@ -28,7 +28,14 @@ export async function POST(request: Request) {
     )
   }
 
-  const parsed = updateSchema.safeParse(await request.json())
+  let rawBody: unknown
+  try {
+    rawBody = await request.json()
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON payload.' }, { status: 400 })
+  }
+
+  const parsed = updateSchema.safeParse(rawBody)
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message || 'Invalid location payload.' },
