@@ -161,8 +161,8 @@ export default function DemoBillingPage() {
       </div>
 
       {tab === 'invoices' ? (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
-          <div className="xl:col-span-8 rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
+        <div className="grid grid-cols-1 gap-6 2xl:grid-cols-12 items-start">
+          <div className="2xl:col-span-8 rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
@@ -247,7 +247,7 @@ export default function DemoBillingPage() {
           </div>
 
           {activePrinterInv && (
-            <div className="xl:col-span-4 flex flex-col items-center">
+            <div className="2xl:col-span-4 flex flex-col items-center">
               <p className="mb-3 text-center text-xs font-medium cb-muted">
                 Click any row&apos;s <Printer className="inline h-3.5 w-3.5 mx-0.5" /> button, then print &amp; pull to tear off
               </p>

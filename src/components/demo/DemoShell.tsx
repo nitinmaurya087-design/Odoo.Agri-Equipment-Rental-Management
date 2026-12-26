@@ -288,25 +288,25 @@ export function DemoShell({ children }: { children: ReactNode }) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, ease: EXPO }}
           >
-            <div className="flex w-full items-center justify-between gap-4">
+            <div className="flex w-full items-center justify-between gap-2 sm:gap-4">
               <Link
                 href="/demo"
-                className="inline-flex shrink-0 items-center gap-2.5 rounded-[14px] whitespace-nowrap"
+                className="inline-flex shrink-0 items-center gap-2 sm:gap-2.5 rounded-[14px] whitespace-nowrap"
               >
-                <span className="grid h-10 w-10 flex-none place-items-center rounded-[13px] bg-[var(--cb-pill)] text-[var(--cb-on-pill)]">
-                  <Tractor className="h-5 w-5" />
+                <span className="grid h-9 w-9 sm:h-10 sm:w-10 flex-none place-items-center rounded-[13px] bg-[var(--cb-pill)] text-[var(--cb-on-pill)]">
+                  <Tractor className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
                 </span>
                 <span className="grid leading-[1.2]">
-                  <b className="text-[16px] font-bold tracking-[-0.02em] whitespace-nowrap">
+                  <b className="text-[14px] sm:text-[16px] font-bold tracking-[-0.02em] whitespace-nowrap">
                     KrishiFleet <span className="opacity-70">OS</span>
                   </b>
-                  <small className="cb-muted whitespace-nowrap text-[11px]">
-                    Dharti Agri Rentals
+                  <small className="cb-muted hidden sm:block whitespace-nowrap text-[11px]">
+                    {t('brand.tagline')}
                   </small>
                 </span>
               </Link>
 
-              <div className="hidden min-w-0 flex-1 justify-center xl:flex overflow-hidden">
+              <div className="hidden min-w-0 flex-1 justify-center 2xl:flex overflow-hidden">
                 <PillNavTabs
                   label="Primary"
                   items={tabsWithCounts}
@@ -315,10 +315,10 @@ export function DemoShell({ children }: { children: ReactNode }) {
                 />
               </div>
 
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                 <LanguageSwitcher variant="light" />
                 <span
-                  className="inline-flex items-center gap-1 rounded-full bg-amber-300/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-950 shadow-xs whitespace-nowrap"
+                  className="inline-flex items-center gap-1 rounded-full bg-amber-300/90 px-2 sm:px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-950 shadow-xs whitespace-nowrap"
                   title="Interactive preview using clearly labelled sample data. No live database is modified."
                 >
                   <ShieldAlert className="h-3 w-3 shrink-0" />
@@ -334,7 +334,7 @@ export function DemoShell({ children }: { children: ReactNode }) {
                 </Link>
                 <Link
                   href="/demo/settings"
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--cb-glass-2)] text-xs font-bold shadow-[inset_0_0_0_1px_var(--cb-rim)]"
+                  className="hidden sm:grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--cb-glass-2)] text-xs font-bold shadow-[inset_0_0_0_1px_var(--cb-rim)]"
                   title="Demo Admin Settings"
                 >
                   DA
@@ -342,8 +342,8 @@ export function DemoShell({ children }: { children: ReactNode }) {
               </div>
             </div>
 
-            {/* Dedicated pill bar row on lg (1024–1279px) so zero overlap ever happens */}
-            <div className="hidden w-full justify-center lg:flex xl:hidden">
+            {/* Dedicated pill bar row on lg/xl (1024–1535px) so zero clipping ever happens */}
+            <div className="hidden w-full justify-center lg:flex 2xl:hidden">
               <PillNavTabs
                 label="Primary tablet"
                 items={tabsWithCounts}
