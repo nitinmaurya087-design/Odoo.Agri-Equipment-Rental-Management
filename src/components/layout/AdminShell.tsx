@@ -452,13 +452,13 @@ export function AdminShell({ children }: { children: ReactNode }) {
           {/* Main Area */}
           <main className="min-w-0 flex-1 px-4 pb-28 sm:px-6 lg:pb-10 lg:pl-[96px] lg:pr-7">
             {/* Page Heading + Live Fleet Odometer */}
-            <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-2.5">
+            <div className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-2.5 pb-1.5">
               <RiseTitle key={pathname} text={pageTitle} />
               <div
-                className="ml-auto inline-flex h-[34px] items-center gap-2 rounded-full bg-[var(--cb-mint)] pl-3 pr-3.5 text-[13px] font-semibold text-[#14202a]"
+                className="ml-auto inline-flex min-h-[36px] shrink-0 items-center gap-2 rounded-full bg-[var(--cb-mint)] pl-3 pr-3.5 text-[13px] font-semibold leading-none text-[#14202a]"
                 title="Live active bookings and rented machines from PostgreSQL"
               >
-                <span className="cb-ping relative h-[7px] w-[7px] rounded-full bg-current" aria-hidden="true" />
+                <span className="cb-ping relative h-[7px] w-[7px] shrink-0 rounded-full bg-current" aria-hidden="true" />
                 <Odometer value={liveFleet} />
                 <span className="font-medium max-sm:hidden">active now</span>
               </div>

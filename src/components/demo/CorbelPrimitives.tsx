@@ -429,7 +429,7 @@ export function RiseTitle({ text }: { text: string }) {
     >
       {words.map((w, wi) => (
         <span key={`${text}-${wi}`} aria-hidden="true">
-          <span className="inline-block overflow-hidden pb-[.14em] align-top -mb-[.14em]">
+          <span className="inline-block overflow-hidden pb-[.18em] align-top">
             {hasComplexScript ? (
               <motion.span
                 className="inline-block"
@@ -466,10 +466,10 @@ export function RiseTitle({ text }: { text: string }) {
 export function Odometer({ value }: { value: number }) {
   const s = Math.round(value).toLocaleString('en-IN')
   return (
-    <span className="inline-flex h-[1.3em] overflow-hidden leading-[1.3]" aria-hidden="true">
+    <span className="inline-flex h-[1.3em] shrink-0 items-center overflow-hidden leading-[1.3]" aria-hidden="true">
       {[...s].map((ch, i) =>
         /\d/.test(ch) ? (
-          <span key={s.length - i} className="inline-block h-[1.3em] w-[.6em] overflow-hidden text-center">
+          <span key={s.length - i} className="inline-block h-[1.3em] w-[.62em] overflow-hidden text-center align-middle">
             <motion.span
               className="flex flex-col"
               initial={false}
@@ -477,7 +477,7 @@ export function Odometer({ value }: { value: number }) {
               transition={{ duration: 0.85, ease: EXPO }}
             >
               {'0123456789'.split('').map((d) => (
-                <span key={d} className="h-[1.3em]">
+                <span key={d} className="flex h-[1.3em] items-center justify-center leading-[1.3]">
                   {d}
                 </span>
               ))}
