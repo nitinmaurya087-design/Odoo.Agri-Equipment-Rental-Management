@@ -161,3 +161,42 @@ export function calculateMachineMetrics(input: {
     utilizationPercent,
   }
 }
+
+export function convertBighaToAcres(bigha: number, localConversionFactor: number | null | undefined): number {
+  const value = Number(bigha)
+  const factor = Number(localConversionFactor)
+  if (Number.isNaN(value) || value < 0) {
+    throw new Error('Bigha area must be a non-negative number.')
+  }
+  if (!factor || Number.isNaN(factor) || factor <= 0) {
+    throw new Error('Local bigha-to-acre conversion factor is required.')
+  }
+  return Math.round(value * factor * 10000) / 10000
+}
+
+export function calculateToolSettlement(input: {
+  depositPaid: number
+  rentalDays: number
+  dailyRate: number
+  overdueDays?: number
+  lateFeePerDay?: number
+  damageDeduction?: number
+}) {
+  const deposit = Math.max(0, Number(input.depositPaid) || 0)
+  const rentalCharge = Math.max(0, Number(input.rentalDays) || 0) * Math.max(0, Number(input.dailyRate) || 0)
+  const lateFee = Math.max(0, Number(input.overdueDays) || 0) * Math.max(0, Number(input.lateFeePerDay) || 0)
+  const damage = Math.max(0, Number(input.damageDeduction) || 0)
+
+  const totalCharges = Math.round((rentalCharge + lateFee + damage) * 100) / 100
+  const depositRefund = Math.max(0, Math.round((deposit - totalCharges) * 100) / 100)
+  const balancePayable = Math.max(0, Math.round((totalCharges - deposit) * 100) / 100)
+
+  return { rentalCharge, lateFee, damage, totalCharges, depositRefund, balancePayable }
+}
+
+export function calculateGroupDiscount(amount: number, discountPercent: number) {
+  const base = Math.max(0, Number(amount) || 0)
+  const pct = Math.min(50, Math.max(0, Number(discountPercent) || 0))
+  const discountAmount = Math.round(((base * pct) / 100) * 100) / 100
+  return { discountAmount, finalAmount: Math.round((base - discountAmount) * 100) / 100 }
+}
