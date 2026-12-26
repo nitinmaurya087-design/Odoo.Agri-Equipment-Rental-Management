@@ -195,14 +195,20 @@ export function Count({
   className?: string
 }) {
   const reduce = useReducedMotion()
-  const mv = useMotionValue(0)
+  const mv = useMotionValue(value)
+  const isFirst = useRef(true)
   const text = useTransform(mv, (v) => format(v))
   useEffect(() => {
+    if (isFirst.current) {
+      isFirst.current = false
+      mv.set(value)
+      return
+    }
     if (reduce) {
       mv.set(value)
       return
     }
-    const c = animate(mv, value, { duration, delay, ease: [0.33, 1, 0.68, 1] })
+    const c = animate(mv, value, { duration: Math.min(duration, 0.7), delay: 0, ease: [0.33, 1, 0.68, 1] })
     return () => c.stop()
   }, [value, duration, delay, reduce, mv])
   return <motion.span className={className}>{text}</motion.span>
@@ -680,20 +686,26 @@ const TICK_LINES = Array.from({ length: TICKS }, (_, i) => {
 export function Gauge({ score, scoreD }: { score: number; scoreD: number }) {
   const id = useId().replace(/:/g, '')
   const reduce = useReducedMotion()
-  const v = useMotionValue(0)
+  const v = useMotionValue(score)
+  const isFirst = useRef(true)
   useEffect(() => {
+    if (isFirst.current) {
+      isFirst.current = false
+      v.set(score)
+      return
+    }
     if (reduce) {
       v.set(score)
       return
     }
-    const c = animate(v, score, { duration: 1.45, delay: 0.25, ease: IN_OUT })
+    const c = animate(v, score, { duration: 0.9, ease: IN_OUT })
     return () => c.stop()
   }, [score, reduce, v])
   const len = useTransform(v, (x) => x / 100)
   const kx = useTransform(v, (x) => 120 + 90 * Math.cos(Math.PI - (x / 100) * Math.PI))
   const ky = useTransform(v, (x) => 125 - 90 * Math.sin(Math.PI - (x / 100) * Math.PI))
   const txt = useTransform(v, (x) => String(Math.round(x)))
-  const [lit, setLit] = useState(-1)
+  const [lit, setLit] = useState(() => (score > 0.5 ? Math.round((score / 100) * (TICKS - 1)) : -1))
   useMotionValueEvent(v, 'change', (x) => {
     const n = x > 0.5 ? Math.round((x / 100) * (TICKS - 1)) : -1
     setLit((p) => (p === n ? p : n))

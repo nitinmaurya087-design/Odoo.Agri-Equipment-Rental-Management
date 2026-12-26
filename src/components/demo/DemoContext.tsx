@@ -275,6 +275,20 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       setInvoices((prev) =>
         prev.map((i) => (i.id === invoiceId ? { ...i, paidAmount: nextPaid, status: nextStatus } : i))
       )
+      setBookings((prev) =>
+        prev.map((b) =>
+          b.bookingNo === inv.bookingNo
+            ? { ...b, paymentStatus: nextPaid >= inv.total ? 'Paid' : 'Partial' }
+            : b
+        )
+      )
+      setFarmers((prev) =>
+        prev.map((f) =>
+          f.name === inv.farmerName
+            ? { ...f, pendingDues: Math.max(0, f.pendingDues - amount) }
+            : f
+        )
+      )
       setPayments((prev) => [
         {
           id: `p-${Date.now()}`,
