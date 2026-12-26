@@ -2,6 +2,10 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 const PROTECTED_PREFIXES = [
   '/dashboard',
+  '/crm',
+  '/contracts',
+  '/inspections',
+  '/inventory',
   '/farmers',
   '/villages',
   '/bookings',
