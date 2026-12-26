@@ -54,10 +54,10 @@ export async function PATCH(request: Request) {
   if (!body.ok) return body.errorResponse
   const parsed = farmerSchema.partial().extend({ id: z.string().uuid() }).safeParse(body.data)
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
-  const { id, full_name, mobile, district, address } = parsed.data
+  const { id, full_name, mobile, district, address, notes } = parsed.data
   const { rows } = await query(
-    `UPDATE farmers SET full_name = COALESCE($2, full_name), mobile = COALESCE($3, mobile), district = COALESCE($4, district), address = COALESCE($5, address), updated_at = NOW() WHERE id = $1 RETURNING *`,
-    [id, full_name ?? null, mobile ?? null, district ?? null, address ?? null]
+    `UPDATE farmers SET full_name = COALESCE($2, full_name), mobile = COALESCE($3, mobile), district = COALESCE($4, district), address = COALESCE($5, address), notes = COALESCE($6, notes), updated_at = NOW() WHERE id = $1 RETURNING *`,
+    [id, full_name ?? null, mobile ?? null, district ?? null, address ?? null, notes ?? null]
   )
   return NextResponse.json({ data: rows[0] })
 }
