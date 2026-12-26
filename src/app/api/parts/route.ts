@@ -33,17 +33,17 @@ export async function GET() {
 
   try {
     const [partsRes, movesRes] = await Promise.all([
-      query('SELECT * FROM spare_parts ORDER BY name ASC'),
+      query('SELECT * FROM inventory_parts ORDER BY name ASC'),
       query(
         `SELECT m.*, p.part_code, p.name AS part_name
-         FROM spare_part_movements m
-         LEFT JOIN spare_parts p ON p.id = m.part_id
+         FROM inventory_part_movements m
+         LEFT JOIN inventory_parts p ON p.id = m.part_id
          ORDER BY m.created_at DESC LIMIT 100`
       ),
     ])
     return NextResponse.json({ data: partsRes.rows, movements: movesRes.rows })
   } catch {
-    return NextResponse.json({ error: 'Spare parts tables unavailable. Run migration 006.' }, { status: 503 })
+    return NextResponse.json({ error: 'Inventory parts tables unavailable. Run migration 007.' }, { status: 503 })
   }
 }
 
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
   const d = parsed.data
   try {
     const { rows } = await query(
-      `INSERT INTO spare_parts (part_code, name, category, compatible_equipment, quantity_on_hand, reorder_threshold, unit_cost, supplier_name, notes)
+      `INSERT INTO inventory_parts (part_code, name, category, compatible_equipment, quantity_on_hand, reorder_threshold, unit_cost, supplier_name, notes)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
       [
         generateCode('PRT'),
@@ -100,7 +100,7 @@ export async function PATCH(request: Request) {
         part_code: string
         quantity_on_hand: number
         reorder_threshold: number
-      }>('SELECT * FROM spare_parts WHERE id = $1 FOR UPDATE', [d.part_id])
+      }>('SELECT * FROM inventory_parts WHERE id = $1 FOR UPDATE', [d.part_id])
       if (pRes.rows.length === 0) return { notFound: true as const }
       const part = pRes.rows[0]
 
@@ -112,11 +112,11 @@ export async function PATCH(request: Request) {
       if (!check.valid) return { invalid: true as const, error: check.error }
 
       const updated = await client.query(
-        'UPDATE spare_parts SET quantity_on_hand = $2, updated_at = NOW() WHERE id = $1 RETURNING *',
+        'UPDATE inventory_parts SET quantity_on_hand = $2, updated_at = NOW() WHERE id = $1 RETURNING *',
         [d.part_id, check.nextQty]
       )
       await client.query(
-        `INSERT INTO spare_part_movements (part_id, maintenance_task_id, movement_type, quantity_delta, unit_cost, notes, created_by)
+        `INSERT INTO inventory_part_movements (part_id, maintenance_task_id, movement_type, quantity_delta, unit_cost, notes, created_by)
          VALUES ($1,$2,$3,$4,$5,$6,$7)`,
         [
           d.part_id,

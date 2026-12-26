@@ -81,7 +81,11 @@ export default function ContractsPage() {
       setError(json.error || 'Could not create rental contract.')
       return
     }
-    if (json.data) setContracts((prev) => [json.data, ...prev])
+    if (json.data) {
+      const fName = farmers.find((f) => f.id === form.farmer_id)?.full_name || null
+      const eqName = equipment.find((eq) => eq.id === form.equipment_id)?.name || null
+      setContracts((prev) => [{ ...json.data, farmer_name: fName, equipment_name: eqName }, ...prev])
+    }
     setModalOpen(false)
     void loadData()
   }
