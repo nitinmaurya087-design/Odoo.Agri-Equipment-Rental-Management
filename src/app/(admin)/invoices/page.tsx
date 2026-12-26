@@ -1,12 +1,13 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Plus, Printer, Download } from 'lucide-react'
+import { Plus, Printer, Download, Receipt } from 'lucide-react'
 import { Invoice, Farmer } from '@/types/database'
 import { formatINR, formatIndianDate } from '@/lib/utils'
 import { openPrintableInvoice, downloadInvoiceFile, type PrintableInvoiceData } from '@/lib/invoice-pdf'
 import type { Language } from '@/lib/i18n'
 import { PageHeader, StatusBadge, Modal, EmptyState } from '@/components/ui/DataUI'
+import { ReceiptPrinter } from '@/components/ui/receipt-printer'
 
 interface InvoiceRow extends Invoice {
   farmer_name?: string | null
@@ -18,6 +19,7 @@ interface InvoiceRow extends Invoice {
 export default function InvoicesPage() {
   const [invoices, setInvoices] = useState<InvoiceRow[]>([])
   const [farmers, setFarmers] = useState<Farmer[]>([])
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [form, setForm] = useState({
@@ -98,6 +100,10 @@ export default function InvoicesPage() {
     void loadData()
   }
 
+  const activeReceiptInvoice =
+    invoices.find((inv) => inv.id === selectedInvoiceId) || invoices[0] || null
+  const activeReceiptPrintable = activeReceiptInvoice ? toPrintable(activeReceiptInvoice) : null
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -151,6 +157,19 @@ export default function InvoicesPage() {
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
+                          onClick={() => setSelectedInvoiceId(inv.id)}
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
+                            activeReceiptInvoice?.id === inv.id
+                              ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
+                              : 'border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
+                          }`}
+                          title="Show in interactive Receipt Printer below"
+                        >
+                          <Receipt className="h-3.5 w-3.5 text-emerald-400" />
+                          Receipt
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => openPrintableInvoice(printable, 'en')}
                           className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-white/10 transition"
                           title="Open printable English invoice (Save as PDF)"
@@ -184,6 +203,56 @@ export default function InvoicesPage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {activeReceiptInvoice && activeReceiptPrintable && (
+        <section
+          aria-label="Interactive Receipt Printer"
+          className="glass-card rounded-2xl border border-white/10 bg-white/[0.03] p-5 sm:p-8"
+        >
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+            <div>
+              <h2 className="text-sm font-semibold text-white">Interactive Receipt Printer</h2>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Selected: <span className="font-mono text-emerald-300">{activeReceiptPrintable.invoiceNo}</span> ·{' '}
+                {activeReceiptPrintable.farmerName} · Click any row&apos;s{' '}
+                <Receipt className="mx-0.5 inline h-3.5 w-3.5 text-emerald-400" /> Receipt button, then print &amp; pull to tear off
+              </p>
+            </div>
+          </div>
+
+          <div className="flex justify-center overflow-x-auto py-2">
+            <ReceiptPrinter
+              key={activeReceiptInvoice.id}
+              store="KrishiFleet OS"
+              address={
+                activeReceiptPrintable.village
+                  ? `${activeReceiptPrintable.village} · ${Number(activeReceiptPrintable.taxRate || 0) > 0 ? `Tax ${activeReceiptPrintable.taxRate}%` : 'GST-Free Receipt'}`
+                  : Number(activeReceiptPrintable.taxRate || 0) > 0
+                    ? `Dharti Agri Rentals · Tax ${activeReceiptPrintable.taxRate}%`
+                    : 'Dharti Agri Rentals · GST-Free Receipt'
+              }
+              date={formatIndianDate(activeReceiptInvoice.invoice_date)}
+              orderNumber={activeReceiptPrintable.invoiceNo}
+              table={activeReceiptPrintable.farmerName}
+              message={`Balance: ${formatINR(activeReceiptInvoice.balance_amount)} · Status: ${activeReceiptInvoice.status} · Thank you!`}
+              taxRate={Number(activeReceiptPrintable.taxRate || 0) / 100}
+              tips={[]}
+              currency="INR"
+              autoPrint={false}
+              items={[
+                {
+                  name: activeReceiptPrintable.serviceSummary,
+                  quantity: Math.max(1, Number(activeReceiptPrintable.quantity || 1)),
+                  price:
+                    Number(activeReceiptPrintable.rate || 0) > 0
+                      ? Number(activeReceiptPrintable.rate)
+                      : activeReceiptPrintable.total,
+                },
+              ]}
+            />
+          </div>
+        </section>
       )}
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Generate Agricultural Invoice">
