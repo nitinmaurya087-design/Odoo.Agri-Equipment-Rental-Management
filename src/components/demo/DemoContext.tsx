@@ -50,8 +50,10 @@ interface DemoContextValue {
   updateJobStatus: (id: string, status: DemoJob['status']) => void
   addInvoice: (inv: Omit<DemoInvoice, 'id' | 'invoiceNo'>) => void
   recordPayment: (invoiceId: string, amount: number, method: DemoPayment['method'], reference: string) => { ok: boolean; error?: string }
-  addMaintenance: (ticket: Omit<DemoMaintenance, 'id' | 'ticketNo'>) => void
+  addMaintenance: (ticket: Omit<DemoMaintenance, 'id' | 'ticketNo'>) => { ok: boolean; error?: string }
+  updateMaintenance: (id: string, patch: Partial<Omit<DemoMaintenance, 'id' | 'ticketNo'>>) => { ok: boolean; error?: string }
   updateMaintenanceStatus: (id: string, status: DemoMaintenance['status']) => void
+  deleteMaintenance: (id: string) => void
   updateSettings: (patch: Partial<DemoSettings>) => void
   resetDemoData: () => void
 }
@@ -299,10 +301,25 @@ export function DemoProvider({ children }: { children: ReactNode }) {
 
   const addMaintenance: DemoContextValue['addMaintenance'] = useCallback(
     (ticket) => {
+      if (ticket.status !== 'Resolved') {
+        const duplicate = maintenance.find(
+          (m) => m.equipmentId === ticket.equipmentId && m.status !== 'Resolved'
+        )
+        if (duplicate) {
+          return {
+            ok: false,
+            error: `An active maintenance ticket (${duplicate.ticketNo}) already exists for ${ticket.equipmentName}. Update or resolve it first.`,
+          }
+        }
+      }
+      const maxNum = maintenance.reduce((max, m) => {
+        const num = Number(m.ticketNo.replace('MNT-', ''))
+        return Number.isFinite(num) ? Math.max(max, num) : max
+      }, 200)
       const created: DemoMaintenance = {
         ...ticket,
         id: `m-${Date.now()}`,
-        ticketNo: `MNT-${201 + maintenance.length}`,
+        ticketNo: `MNT-${maxNum + 1}`,
       }
       setMaintenance((prev) => [created, ...prev])
       if (ticket.status !== 'Resolved') {
@@ -312,20 +329,93 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       }
       pushActivity('Maintenance logged (Demo)', `${created.ticketNo} for ${created.equipmentName}.`, 'maintenance')
       showToast(`Demo maintenance ticket ${created.ticketNo} logged.`)
+      return { ok: true }
     },
-    [maintenance.length, pushActivity, showToast]
+    [maintenance, pushActivity, showToast]
+  )
+
+  const updateMaintenance: DemoContextValue['updateMaintenance'] = useCallback(
+    (id, patch) => {
+      const target = maintenance.find((m) => m.id === id)
+      if (!target) return { ok: false, error: 'Maintenance ticket not found.' }
+      const nextReported = patch.reportedDate ?? target.reportedDate
+      const nextService = patch.nextServiceDate ?? target.nextServiceDate
+      if (nextService < nextReported) {
+        return {
+          ok: false,
+          error: 'Next service date cannot be earlier than the reported date.',
+        }
+      }
+      const nextCost = patch.cost ?? target.cost
+      if (!Number.isFinite(nextCost) || nextCost < 0) {
+        return { ok: false, error: 'Maintenance cost must be ₹0 or greater.' }
+      }
+      const nextStatus = patch.status ?? target.status
+      setMaintenance((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)))
+      if (nextStatus === 'Resolved') {
+        const hasOtherOpen = maintenance.some(
+          (m) => m.id !== id && m.equipmentId === target.equipmentId && m.status !== 'Resolved'
+        )
+        if (!hasOtherOpen) {
+          setEquipment((prev) =>
+            prev.map((e) => (e.id === target.equipmentId ? { ...e, status: 'Available' } : e))
+          )
+        }
+      } else {
+        setEquipment((prev) =>
+          prev.map((e) => (e.id === target.equipmentId ? { ...e, status: 'In Maintenance' } : e))
+        )
+      }
+      showToast(`Maintenance ticket ${target.ticketNo} updated (demo mode).`)
+      return { ok: true }
+    },
+    [maintenance, showToast]
   )
 
   const updateMaintenanceStatus: DemoContextValue['updateMaintenanceStatus'] = useCallback(
     (id, status) => {
       const found = maintenance.find((m) => m.id === id)
+      if (!found) return
+      if (found.status === 'Resolved' && status === 'Resolved') return
       setMaintenance((prev) => prev.map((m) => (m.id === id ? { ...m, status } : m)))
-      if (found && status === 'Resolved') {
+      if (status === 'Resolved') {
+        const hasOtherOpen = maintenance.some(
+          (m) => m.id !== id && m.equipmentId === found.equipmentId && m.status !== 'Resolved'
+        )
+        if (!hasOtherOpen) {
+          setEquipment((prev) =>
+            prev.map((e) => (e.id === found.equipmentId ? { ...e, status: 'Available' } : e))
+          )
+        }
+      } else {
         setEquipment((prev) =>
-          prev.map((e) => (e.id === found.equipmentId ? { ...e, status: 'Available' } : e))
+          prev.map((e) => (e.id === found.equipmentId ? { ...e, status: 'In Maintenance' } : e))
         )
       }
-      showToast(`Maintenance ticket updated to ${status} (demo mode).`)
+      showToast(`Maintenance ticket ${found.ticketNo} updated to ${status} (demo mode).`)
+    },
+    [maintenance, showToast]
+  )
+
+  const deleteMaintenance: DemoContextValue['deleteMaintenance'] = useCallback(
+    (id) => {
+      const found = maintenance.find((m) => m.id === id)
+      if (!found) return
+      const remaining = maintenance.filter((m) => m.id !== id)
+      setMaintenance(remaining)
+      const hasOtherOpen = remaining.some(
+        (m) => m.equipmentId === found.equipmentId && m.status !== 'Resolved'
+      )
+      if (!hasOtherOpen && found.status !== 'Resolved') {
+        setEquipment((prev) =>
+          prev.map((e) =>
+            e.id === found.equipmentId && e.status === 'In Maintenance'
+              ? { ...e, status: 'Available' }
+              : e
+          )
+        )
+      }
+      showToast(`Demo maintenance ticket ${found.ticketNo} deleted.`)
     },
     [maintenance, showToast]
   )
@@ -381,7 +471,9 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         addInvoice,
         recordPayment,
         addMaintenance,
+        updateMaintenance,
         updateMaintenanceStatus,
+        deleteMaintenance,
         updateSettings,
         resetDemoData,
       }}

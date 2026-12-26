@@ -215,7 +215,7 @@ export function DemoShell({ children }: { children: ReactNode }) {
 
         {/* Main Content */}
         <div className="flex flex-1 flex-col min-w-0">
-          <header className="sticky top-[40px] sm:top-[36px] z-30 flex h-14 items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-4 backdrop-blur-md sm:px-6">
+          <header className="flex h-14 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 sm:px-6">
             <div className="flex items-center gap-3">
               <button
                 type="button"
