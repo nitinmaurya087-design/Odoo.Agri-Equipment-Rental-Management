@@ -172,10 +172,14 @@ export default function InvoicesPage() {
       return
     }
     const created = (await res.json().catch(() => null)) as { data?: InvoiceRow } | null
+    if (created?.data) {
+      const createdRow = created.data
+      setInvoices((prev) => [createdRow, ...prev.filter((row) => row.id !== createdRow.id)])
+      setSelectedInvoiceId(createdRow.id)
+    }
     setModalOpen(false)
     setForm((prev) => ({ ...prev, notes: '', additional_charges: '0', discount: '0' }))
-    await loadData()
-    if (created?.data?.id) setSelectedInvoiceId(created.data.id)
+    void loadData()
   }
 
   async function handleRecordPayment(e: React.FormEvent) {

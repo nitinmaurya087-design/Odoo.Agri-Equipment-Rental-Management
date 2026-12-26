@@ -91,6 +91,13 @@ export default function BookingsPage() {
       setError((await res.json().catch(() => ({}))).error || 'Failed to create booking')
       return
     }
+    const created = (await res.json().catch(() => null)) as {
+      data?: Booking & { farmer_name?: string; equipment_name?: string }
+    } | null
+    if (created?.data) {
+      const createdRow = created.data
+      setBookings((prev) => [createdRow, ...prev.filter((row) => row.id !== createdRow.id)])
+    }
     setModalOpen(false)
     setForm((prev) => ({ ...prev, notes: '' }))
     void loadData()
