@@ -1,9 +1,12 @@
 # KrishiFleet OS — Field Operations Tracker
 
-| Feature | Status | Evidence |
-|---|---|---|
-| Strict lifecycle state machine (`src/app/api/jobs/route.ts`) | `CODE COMPLETE` | Enforces `draft → scheduled → assigned → in_progress ↔ paused → completed` / `cancelled`; rejects invalid transitions with `409 Conflict` |
-| Transactional row locking (`FOR UPDATE`) | `CODE COMPLETE` | Prevents concurrent race conditions during status transitions |
-| Additive DB migration (`db/migrations/004_invoices_field_ops_i18n.sql`) | `CODE COMPLETE` | Adds `priority`, `started_at`, `completed_at`, `completion_remarks`, `eligible_for_invoice`, `booking_id` |
-| GPS map integration (`/demo/map` + `/dashboard/map`) | `PASS` (`/demo/map`) | Live MapLibre markers verified in browser; `/dashboard/map` protected behind auth |
-| Live Neon DB field operation E2E | `BLOCKED` | Pending Vercel DB switch to `lively-union-91859306` + `BETTER_AUTH_SECRET` |
+Last verified: `2026-12-26` (commit `dbd9cf4`, deployment `dpl_DfBsgGKNCx6u4MN7N9YYFaMfPjFa` — `READY`)
+
+| Item | Endpoint / File | Status | Evidence |
+|---|---|---|---|
+| Strict lifecycle state machine (`draft → scheduled → assigned → in_progress ↔ paused → completed / cancelled`) | `PATCH /api/jobs` | `CODE COMPLETE` | Transactional `FOR UPDATE` row lock; invalid transitions rejected with `409 Conflict` |
+| Additive DB migration `004_invoices_field_ops_i18n.sql` | `db/migrations/004_invoices_field_ops_i18n.sql` | `BLOCKED` | Pending Vercel DB switch from blank Neon DB to `lively-union-91859306` |
+| Demo GPS map pins & navigation | `/demo/map` | `PASS` | All 24 colored markers + Hindi toolbar/filters verified live, 0 console errors |
+| Production Map & GPS (`003_map_gps.sql`) | `/dashboard/map`, `/api/map/locations`, `/api/map/history` | `BLOCKED` | Protected behind auth; live DB missing auth & GPS columns (`schemaReady: false`) |
+| Live production Field Operations CRUD E2E | `GET/POST/PATCH /api/jobs` | `BLOCKED` | Blocked by missing `BETTER_AUTH_SECRET` and blank production Neon DB |
+| Physical GPS device tracking | Device browser Geolocation | `NOT TESTED` | Requires real GPS-capable device on HTTPS |
