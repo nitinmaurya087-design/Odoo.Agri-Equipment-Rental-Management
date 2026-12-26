@@ -209,7 +209,7 @@ export function DemoShell({ children }: { children: ReactNode }) {
                 type="button"
                 onClick={cyclePalette}
                 aria-label={`Change palette (${palette})`}
-                className="cb-dock-btn"
+                className="cb-dock-btn max-lg:hidden"
               >
                 <Palette size={18} />
                 <span className="cb-tipr capitalize">Palette: {palette}</span>
@@ -284,7 +284,7 @@ export function DemoShell({ children }: { children: ReactNode }) {
               </span>
             </Link>
 
-            <div className="hidden min-w-0 justify-self-center lg:block">
+            <div className="hidden w-full min-w-0 max-w-full justify-self-center lg:flex lg:justify-center overflow-hidden">
               <PillNavTabs
                 label="Primary"
                 items={tabsWithCounts}
@@ -293,14 +293,14 @@ export function DemoShell({ children }: { children: ReactNode }) {
               />
             </div>
 
-            <div className="flex items-center gap-2 justify-self-end">
+            <div className="flex items-center gap-2 justify-self-end shrink-0">
               <span
-                className="inline-flex items-center gap-1 rounded-full bg-amber-300/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-950 shadow-xs"
+                className="inline-flex items-center gap-1 rounded-full bg-amber-300/90 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-950 shadow-xs whitespace-nowrap"
                 title="Interactive preview using clearly labelled sample data. No live database is modified."
               >
-                <ShieldAlert className="h-3 w-3" />
-                <span className="hidden sm:inline">DEMO MODE — Sample Data</span>
-                <span className="sm:hidden">DEMO</span>
+                <ShieldAlert className="h-3 w-3 shrink-0" />
+                <span className="hidden xl:inline">DEMO · Sample Data</span>
+                <span className="xl:hidden">DEMO</span>
               </span>
               <Link
                 href="/login"
@@ -389,6 +389,13 @@ export function DemoShell({ children }: { children: ReactNode }) {
                 <div className="mt-4 flex gap-2 border-t border-[var(--cb-line)] pt-3">
                   <button
                     type="button"
+                    onClick={cyclePalette}
+                    className="cb-btn h-9 flex-1 text-xs capitalize"
+                  >
+                    Palette: {palette}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       setMoreOpen(false)
                       setWorkflowOpen(true)
@@ -405,7 +412,7 @@ export function DemoShell({ children }: { children: ReactNode }) {
                     }}
                     className="cb-btn h-9 flex-1 text-xs"
                   >
-                    Reset Demo
+                    Reset
                   </button>
                 </div>
               </motion.div>
