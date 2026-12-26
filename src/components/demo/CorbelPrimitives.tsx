@@ -366,7 +366,7 @@ export function PillNavTabs({
   const row = (copy: boolean) =>
     items.map((it) => {
       const on = it.href === activeHref
-      const cls = 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-semibold'
+      const cls = 'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 2xl:px-3 py-1.5 text-[11.5px] 2xl:text-[12px] font-semibold'
       const inner = (
         <>
           {it.label}

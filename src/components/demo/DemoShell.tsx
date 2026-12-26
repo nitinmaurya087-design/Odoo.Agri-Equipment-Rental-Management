@@ -19,6 +19,7 @@ import {
   ArrowRight,
   LayoutGrid,
   CalendarCheck,
+  Compass,
   ShieldAlert,
 } from 'lucide-react'
 import { useDemo } from '@/components/demo/DemoContext'
@@ -148,6 +149,15 @@ export function DemoShell({ children }: { children: ReactNode }) {
                     {activeBookingsCount}
                   </span>
                 )}
+              </Link>
+              <Link
+                href="/demo/map"
+                aria-label="Fleet GPS Map"
+                aria-current={pathname.startsWith('/demo/map') ? 'page' : undefined}
+                className="cb-dock-btn"
+              >
+                <Compass size={18} />
+                <span className="cb-tipr">GPS Map</span>
               </Link>
 
               <Link

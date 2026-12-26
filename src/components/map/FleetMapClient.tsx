@@ -182,7 +182,9 @@ export function FleetMapClient() {
   useEffect(() => {
     const el = containerRef.current
     if (!el || mapRef.current) return
-
+    if (typeof window !== 'undefined' && typeof maplibregl.setWorkerUrl === 'function') {
+      maplibregl.setWorkerUrl('/maplibre-gl-worker.js')
+    }
     const map = new maplibregl.Map({
       container: el,
       style: buildStyle('osm', false),
