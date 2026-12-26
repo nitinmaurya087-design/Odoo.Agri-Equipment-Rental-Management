@@ -92,7 +92,7 @@ export default function DemoOverviewPage() {
 
   function handleExport() {
     const csvRows = [
-      ['Dharti Agri Rentals (KrishiFleet OS)', `Demo Export (${scope})`],
+      ['KrishiFleet OS', `Demo Export (${scope})`],
       [],
       ['Metric', 'Value'],
       ['Farmers', farmers.length],

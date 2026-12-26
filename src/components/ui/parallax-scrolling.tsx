@@ -104,7 +104,7 @@ export function ParallaxHero() {
           >
             <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-400/35 bg-[#05080f]/55 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-emerald-300 backdrop-blur-md">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              Dharti Agri Rentals
+              Agricultural Equipment Rental &amp; Fleet Management
             </div>
             <h1 className="text-5xl font-bold tracking-[-0.03em] text-white drop-shadow-[0_12px_40px_rgba(0,0,0,0.65)] sm:text-7xl lg:text-[6.2rem] lg:leading-[0.98]">
               Krishi{' '}

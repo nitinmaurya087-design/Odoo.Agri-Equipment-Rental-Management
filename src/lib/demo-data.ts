@@ -780,7 +780,7 @@ export const INITIAL_DEMO_ACTIVITIES: DemoActivity[] = [
 ]
 
 export const INITIAL_DEMO_SETTINGS: DemoSettings = {
-  businessName: 'Dharti Agri Rentals',
+  businessName: 'KrishiFleet OS',
   tagline: 'Reliable Agricultural Machinery Rental & Fleet Management',
   ownerName: 'Operations Administrator (Demo)',
   phone: '+91-XXXXX-XXXXX (Configurable)',

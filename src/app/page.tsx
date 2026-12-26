@@ -455,7 +455,11 @@ export default function HomePage() {
           </div>
         </div>
         <div className="mx-auto mt-6 max-w-7xl px-4 text-[11px] text-slate-500 sm:px-6 lg:px-8">
-          Contact details configurable via deployment settings.
+          For bookings or machinery inquiries, use our{' '}
+          <Link href="/contact" className="text-emerald-400 hover:underline">
+            Contact &amp; Rental Inquiry form
+          </Link>
+          .
         </div>
       </footer>
     </div>

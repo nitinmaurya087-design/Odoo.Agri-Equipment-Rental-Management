@@ -141,7 +141,7 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Dharti Agri Rentals — Control Center"
+        title="KrishiFleet OS — Control Center"
         description="Real-time operational metrics across all 17 KrishiFleet OS modules"
         actions={
           <div className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 p-1">

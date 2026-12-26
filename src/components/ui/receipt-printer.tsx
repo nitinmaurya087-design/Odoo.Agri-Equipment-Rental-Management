@@ -70,7 +70,7 @@ const feed = (() => {
 })()
 
 export function ReceiptPrinter({
-  store = 'Dharti Agri Rentals',
+  store = 'KrishiFleet OS',
   address = 'KrishiFleet OS · GST-Free Receipt',
   date = '26 Dec 2026',
   orderNumber = 'INV-2026-101',

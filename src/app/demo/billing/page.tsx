@@ -253,7 +253,7 @@ export default function DemoBillingPage() {
               </p>
               <ReceiptPrinter
                 key={activePrinterInv.id}
-                store="Dharti Agri Rentals"
+                store="KrishiFleet OS"
                 address={`${activePrinterInv.village} · GST-Free Receipt`}
                 date={activePrinterInv.issuedDate}
                 orderNumber={activePrinterInv.invoiceNo}

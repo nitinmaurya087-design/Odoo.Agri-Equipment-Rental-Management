@@ -59,7 +59,7 @@ export function buildBookingEmailHtml(params: {
       <h2 style="color:#15803d;margin-bottom:8px">Booking Update — ${params.bookingCode}</h2>
       <p>Namaste ${params.farmerName},</p>
       <p>Your booking for <strong>${params.equipmentName}</strong> on <strong>${params.startDate}</strong> is recorded with total amount <strong>₹${params.totalAmountINR.toLocaleString('en-IN')}</strong> (GST-free agricultural service).</p>
-      <p style="font-size:12px;color:#64748b;margin-top:24px">KrishiFleet OS — Dharti Agri Rentals</p>
+      <p style="font-size:12px;color:#64748b;margin-top:24px">KrishiFleet OS — Agricultural Equipment Rental &amp; Fleet Management</p>
     </div>
   `.trim()
 }

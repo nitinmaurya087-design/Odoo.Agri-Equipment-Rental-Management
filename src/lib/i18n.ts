@@ -4,7 +4,7 @@ export const TRANSLATIONS = {
   en: {
     // Brand & Shell
     'brand.name': 'KrishiFleet OS',
-    'brand.tagline': 'Dharti Agri Rentals',
+    'brand.tagline': 'Agricultural Equipment Rental & Fleet Management',
     'brand.adminSubtitle': 'Agri Rental Suite',
     'nav.overview': 'Overview',
     'nav.dashboard': 'Dashboard',
