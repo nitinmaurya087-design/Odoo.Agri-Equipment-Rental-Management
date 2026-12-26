@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth } from '@/lib/api/auth'
+import { readJsonBody } from '@/lib/api/parse-json'
 import { query, withTransaction } from '@/lib/db'
 import { generateCode } from '@/lib/utils'
 
@@ -47,34 +48,49 @@ export async function GET() {
 export async function POST(request: Request) {
   const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-  const parsed = createSchema.safeParse(await request.json())
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.errorResponse
+  const parsed = createSchema.safeParse(body.data)
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
   const d = parsed.data
   const initialStatus = d.operator_id && d.status === 'scheduled' ? 'assigned' : d.status
-  const { rows } = await query(
-    `INSERT INTO jobs (job_code, booking_id, farmer_id, equipment_id, operator_id, job_date, work_type, area_covered, operating_hours, charges, status)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
-    [
-      generateCode('JOB'),
-      d.booking_id || null,
-      d.farmer_id,
-      d.equipment_id,
-      d.operator_id || null,
-      d.job_date,
-      d.work_type,
-      d.area_covered,
-      d.operating_hours,
-      d.charges,
-      initialStatus,
-    ]
-  )
+  const params = [
+    generateCode('JOB'),
+    d.booking_id || null,
+    d.farmer_id,
+    d.equipment_id,
+    d.operator_id || null,
+    d.job_date,
+    d.work_type,
+    d.area_covered,
+    d.operating_hours,
+    d.charges,
+    initialStatus,
+  ]
+  const insertSql = `INSERT INTO jobs (job_code, booking_id, farmer_id, equipment_id, operator_id, job_date, work_type, area_covered, operating_hours, charges, status)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`
+  let rows
+  try {
+    ;({ rows } = await query(insertSql, params))
+  } catch (err) {
+    // Graceful compatibility if migration 005_jobs_status_lifecycle.sql has not yet been applied
+    const pgCode = (err as { code?: string } | null)?.code
+    if (pgCode === '23514' && initialStatus === 'assigned') {
+      params[10] = 'scheduled'
+      ;({ rows } = await query(insertSql, params))
+    } else {
+      return NextResponse.json({ error: 'Failed to create field operation.' }, { status: 500 })
+    }
+  }
   return NextResponse.json({ data: rows[0] }, { status: 201 })
 }
 
 export async function PATCH(request: Request) {
   const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-  const parsed = patchSchema.safeParse(await request.json())
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.errorResponse
+  const parsed = patchSchema.safeParse(body.data)
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
   const d = parsed.data
 

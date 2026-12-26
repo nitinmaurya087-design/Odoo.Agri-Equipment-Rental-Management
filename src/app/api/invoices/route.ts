@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth } from '@/lib/api/auth'
+import { readJsonBody } from '@/lib/api/parse-json'
 import { query, withTransaction } from '@/lib/db'
 import { generateCode } from '@/lib/utils'
 import { createInAppNotification } from '@/lib/notifications'
@@ -43,7 +44,9 @@ export async function GET() {
 export async function POST(request: Request) {
   const { user, errorResponse } = await requireAuth()
   if (errorResponse || !user) return errorResponse!
-  const parsed = invoiceSchema.safeParse(await request.json())
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.errorResponse
+  const parsed = invoiceSchema.safeParse(body.data)
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
   const d = parsed.data
 
@@ -81,7 +84,9 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const { user, errorResponse } = await requireAuth()
   if (errorResponse || !user) return errorResponse!
-  const parsed = patchSchema.safeParse(await request.json())
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.errorResponse
+  const parsed = patchSchema.safeParse(body.data)
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
   const d = parsed.data
 

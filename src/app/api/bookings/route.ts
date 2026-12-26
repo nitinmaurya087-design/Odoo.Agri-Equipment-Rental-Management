@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth } from '@/lib/api/auth'
+import { readJsonBody } from '@/lib/api/parse-json'
 import { query, withTransaction } from '@/lib/db'
 import { generateCode } from '@/lib/utils'
 import { createInAppNotification } from '@/lib/notifications'
@@ -36,7 +37,9 @@ export async function GET() {
 export async function POST(request: Request) {
   const { user, errorResponse } = await requireAuth()
   if (errorResponse || !user) return errorResponse!
-  const parsed = bookingSchema.safeParse(await request.json())
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.errorResponse
+  const parsed = bookingSchema.safeParse(body.data)
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
   const d = parsed.data
   const start = new Date(d.start_datetime)
@@ -111,12 +114,14 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.errorResponse
   const parsed = z
     .object({
       id: z.string().uuid(),
       status: z.enum(['pending', 'approved', 'rejected', 'cancelled', 'ongoing', 'completed']),
     })
-    .safeParse(await request.json())
+    .safeParse(body.data)
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
   const { rows } = await query(
     'UPDATE bookings SET status = $2, updated_at = NOW() WHERE id = $1 RETURNING *',

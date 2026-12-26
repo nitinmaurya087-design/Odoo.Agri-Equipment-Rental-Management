@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth } from '@/lib/api/auth'
+import { readJsonBody } from '@/lib/api/parse-json'
 import { query } from '@/lib/db'
 import { generateCode } from '@/lib/utils'
 
@@ -33,7 +34,9 @@ export async function GET() {
 export async function POST(request: Request) {
   const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-  const parsed = farmerSchema.safeParse(await request.json())
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.errorResponse
+  const parsed = farmerSchema.safeParse(body.data)
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
   const d = parsed.data
   const { rows } = await query(
@@ -47,7 +50,9 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-  const parsed = farmerSchema.partial().extend({ id: z.string().uuid() }).safeParse(await request.json())
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.errorResponse
+  const parsed = farmerSchema.partial().extend({ id: z.string().uuid() }).safeParse(body.data)
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed' }, { status: 400 })
   const { id, full_name, mobile, district, address } = parsed.data
   const { rows } = await query(

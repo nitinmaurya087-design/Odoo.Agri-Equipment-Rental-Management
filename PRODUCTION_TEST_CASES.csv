@@ -1,0 +1,64 @@
+TestID,Module,Feature,Scenario,Preconditions,Action,Expected,Actual,HTTPStatus,Round1,Round2,FinalStatus
+INF-01,Infrastructure,Landing Page,Load /,Anonymous,GET /,HTTP 200,HTTP 200 (288ms R1 / 60ms R2),200,PASS,PASS,PASS
+INF-02,Infrastructure,Health API,GET /api/health,Anonymous,GET /api/health,HTTP 200 ready=true,HTTP 200 db connected + auth configured,200,PASS,PASS,PASS
+INF-03,Infrastructure,Login Page,Load /login,Anonymous,GET /login,HTTP 200,HTTP 200,200,PASS,PASS,PASS
+INF-04,Infrastructure,Signup Page,Load /signup,Anonymous,GET /signup,HTTP 200,HTTP 200,200,PASS,PASS,PASS
+INF-05,Infrastructure,Forgot Password,Load /forgot-password,Anonymous,GET /forgot-password,HTTP 200,HTTP 200,200,PASS,PASS,PASS
+INF-06,Infrastructure,Contact Page,Load /contact,Anonymous,GET /contact,HTTP 200,HTTP 200,200,PASS,PASS,PASS
+INF-07,Infrastructure,About Page,Load /about,Anonymous,GET /about,HTTP 200,HTTP 200,200,PASS,PASS,PASS
+INF-08,Infrastructure,Machinery Page,Load /machinery,Anonymous,GET /machinery,HTTP 200,HTTP 200,200,PASS,PASS,PASS
+INF-09,Security,Dashboard Guard,GET /dashboard logged out,Anonymous,GET /dashboard,HTTP 307 to /login,HTTP 307 loc=/login?next=%2Fdashboard,307,PASS,PASS,PASS
+INF-10,Security,Map Guard,GET /dashboard/map logged out,Anonymous,GET /dashboard/map,HTTP 307 to /login,HTTP 307 loc=/login?next=%2Fdashboard%2Fmap,307,PASS,PASS,PASS
+INF-11,Demo,Demo Preview,Load /demo,Anonymous,GET /demo,HTTP 200,HTTP 200,200,PASS,PASS,PASS
+INF-12,Demo,Demo Billing,Load /demo/billing,Anonymous,GET /demo/billing,HTTP 200,HTTP 200,200,PASS,PASS,PASS
+INF-13,Demo,Demo Map,Load /demo/map,Anonymous,GET /demo/map,HTTP 200,HTTP 200,200,PASS,PASS,PASS
+API-01,Security,Farmers API,Unauth GET /api/farmers,Anonymous,GET /api/farmers,HTTP 401,HTTP 401,401,PASS,PASS,PASS
+API-02,Security,Bookings API,Unauth GET /api/bookings,Anonymous,GET /api/bookings,HTTP 401,HTTP 401,401,PASS,PASS,PASS
+API-03,Security,Equipment API,Unauth GET /api/equipment,Anonymous,GET /api/equipment,HTTP 401,HTTP 401,401,PASS,PASS,PASS
+API-04,Security,Operators API,Unauth GET /api/operators,Anonymous,GET /api/operators,HTTP 401,HTTP 401,401,PASS,PASS,PASS
+API-05,Security,Jobs API,Unauth GET /api/jobs,Anonymous,GET /api/jobs,HTTP 401,HTTP 401,401,PASS,PASS,PASS
+API-06,Security,Invoices API,Unauth GET /api/invoices,Anonymous,GET /api/invoices,HTTP 401,HTTP 401,401,PASS,PASS,PASS
+API-07,Security,Payments API,Unauth GET /api/payments,Anonymous,GET /api/payments,HTTP 401,HTTP 401,401,PASS,PASS,PASS
+API-08,Security,Reports API,Unauth GET /api/reports,Anonymous,GET /api/reports,HTTP 401,HTTP 401,401,PASS,PASS,PASS
+API-09,Security,Settings API,Unauth GET /api/settings,Anonymous,GET /api/settings,HTTP 401,HTTP 401,401,PASS,PASS,PASS
+API-10,Security,Notifications API,Unauth GET /api/notifications,Anonymous,GET /api/notifications,HTTP 401,HTTP 401,401,PASS,PASS,PASS
+API-11,Security,Map Locations API,Unauth GET /api/map/locations,Anonymous,GET /api/map/locations,HTTP 401,HTTP 401,401,PASS,PASS,PASS
+API-12,Security,Map History API,Unauth GET /api/map/history,Anonymous,GET /api/map/history,HTTP 401,HTTP 401,401,PASS,PASS,PASS
+API-13,Security,Dashboard Overview API,Unauth GET /api/dashboard/overview,Anonymous,GET /api/dashboard/overview?season=all,HTTP 401,HTTP 401,401,PASS,PASS,PASS
+API-14,Security,Dashboard Stats API,Unauth GET /api/dashboard/stats,Anonymous,GET /api/dashboard/stats,HTTP 401,HTTP 401,401,PASS,PASS,PASS
+AUTH-01,Auth,Invalid Login,Wrong credentials on /login,Anonymous,Browser submit wrong@example.com,HTTP 401 clear message,HTTP 401 Invalid email or password,401,PASS,N/A,PASS
+AUTH-02,Auth,Signup,Create throwaway QA account,Anonymous,Browser submit prod-audit-qa-20261226@example.com,HTTP 200 -> /dashboard,HTTP 200 -> /dashboard,200,PASS,N/A,PASS
+AUTH-03,Auth,Session Refresh,Reload /dashboard,Authenticated,page.reload(),Stay on /dashboard,Stayed on /dashboard (PA avatar),200,PASS,N/A,PASS
+AUTH-04,Auth,Sign Out,Click Sign Out button,Authenticated,Click Sign Out,HTTP 200 -> /login,HTTP 200 -> /login,200,PASS,PASS,PASS
+AUTH-05,Auth,Re-login,Sign in with created account,Logged out,Browser submit valid QA account,HTTP 200 -> /dashboard,HTTP 200 -> /dashboard,200,PASS,PASS,PASS
+I18N-01,Language,EN <-> HI Toggle,Switch language on /dashboard,Authenticated,Toggle EN -> HI -> EN,Labels translate & restore,Dashboard->डैशबोर्ड & Sign Out->लॉग आउट,200,PASS,N/A,PASS
+MOD-01,Farmers,Route Load,Open /farmers read-only,Authenticated,Navigate /farmers,HTTP 200 0 errors,HTTP 200 0 errors,200,PASS,N/A,PASS
+MOD-02,Villages,Route Load,Open /villages read-only,Authenticated,Navigate /villages,HTTP 200 0 errors,HTTP 200 0 errors,200,PASS,N/A,PASS
+MOD-03,Bookings,Route Load,Open /bookings read-only,Authenticated,Navigate /bookings,HTTP 200 0 errors,HTTP 200 0 errors,200,PASS,N/A,PASS
+MOD-04,Scheduling,Route Load,Open /scheduling read-only,Authenticated,Navigate /scheduling,HTTP 200 0 errors,HTTP 200 0 errors,200,PASS,N/A,PASS
+MOD-05,Equipment,Route Load,Open /equipment read-only,Authenticated,Navigate /equipment,HTTP 200 0 errors,HTTP 200 0 errors,200,PASS,N/A,PASS
+MOD-06,Operators,Route Load,Open /operators read-only,Authenticated,Navigate /operators,HTTP 200 0 errors,HTTP 200 0 errors,200,PASS,N/A,PASS
+MOD-07,Jobs,Route Load,Open /jobs read-only,Authenticated,Navigate /jobs,HTTP 200 0 errors,HTTP 200 0 errors,200,PASS,N/A,PASS
+MOD-08,Tools,Route Load,Open /tools read-only,Authenticated,Navigate /tools,HTTP 200 0 errors,HTTP 200 0 errors,200,PASS,N/A,PASS
+MOD-09,Maintenance,Route Load,Open /maintenance read-only,Authenticated,Navigate /maintenance,HTTP 200 0 errors,HTTP 200 0 errors,200,PASS,N/A,PASS
+MOD-10,Fuel,Route Load,Open /fuel read-only,Authenticated,Navigate /fuel,HTTP 200 0 errors,HTTP 200 0 errors,200,PASS,N/A,PASS
+MOD-11,Invoices,Route Load,Open /invoices read-only,Authenticated,Navigate /invoices,HTTP 200 0 errors,HTTP 200 0 errors,200,PASS,N/A,PASS
+MOD-12,Payments,Route Load,Open /payments read-only,Authenticated,Navigate /payments,HTTP 200 0 errors,HTTP 200 0 errors,200,PASS,N/A,PASS
+MOD-13,Payouts,Route Load,Open /payouts read-only,Authenticated,Navigate /payouts,HTTP 200 0 errors,HTTP 200 0 errors,200,PASS,N/A,PASS
+MOD-14,Subsidy,Route Load,Open /subsidy read-only,Authenticated,Navigate /subsidy,HTTP 200 0 errors,HTTP 200 0 errors,200,PASS,N/A,PASS
+MOD-15,Reports,Route Load,Open /reports read-only,Authenticated,Navigate /reports,HTTP 200 0 errors,HTTP 200 0 errors,200,PASS,N/A,PASS
+MOD-16,Notifications,Route Load,Open /notifications read-only,Authenticated,Navigate /notifications,HTTP 200 0 errors,HTTP 200 0 errors,200,PASS,N/A,PASS
+MOD-17,Settings,Route Load,Open /settings read-only,Authenticated,Navigate /settings,HTTP 200 0 errors,HTTP 200 0 errors,200,PASS,N/A,PASS
+MOD-18,Map,Route Load,Open /dashboard/map read-only,Authenticated,Navigate /dashboard/map,HTTP 200 MapLibre rendered,HTTP 200 OSM map rendered,200,PASS,N/A,PASS
+ENV-01,Env,DATABASE_URL,Presence check,Vercel MCP,filter_project_envs,PRESENT,PRESENT,200,PASS,N/A,PASS
+ENV-02,Env,BETTER_AUTH_SECRET,Presence check,Vercel MCP,filter_project_envs,PRESENT,PRESENT,200,PASS,N/A,PASS
+ENV-03,Env,DATABASE_URL_UNPOOLED,Presence check,Vercel MCP,filter_project_envs,PRESENT,MISSING (non-blocking for pooled runtime),N/A,BLOCKED,N/A,BLOCKED
+ENV-04,Env,R2_ACCESS_KEY_ID,Optional storage check,Vercel MCP,filter_project_envs,Optional,MISSING (not_configured),N/A,BLOCKED,N/A,BLOCKED
+ENV-05,Env,SMTP_HOST,Optional email check,Vercel MCP,filter_project_envs,Optional,MISSING (not_configured),N/A,BLOCKED,N/A,BLOCKED
+ENV-06,Env,RAZORPAY_KEY_ID,Optional payments check,Vercel MCP,filter_project_envs,Optional,MISSING (manual_recording_only),N/A,BLOCKED,N/A,BLOCKED
+SAFE-01,Business Writes,Prod CRUD mutations,Destructive/write ops skipped,Production safety rule,Skipped,N/A,Skipped to protect live DB,N/A,NOT TESTED,NOT TESTED,NOT TESTED
+SAFE-02,Payments,Real Razorpay payment,Live financial transaction,Production safety rule,Skipped,N/A,Skipped + gateway unconfigured,N/A,BLOCKED,BLOCKED,BLOCKED
+SAFE-03,Comms,Real Email/SMS,Live outbound comms,Production safety rule,Skipped,N/A,Skipped + SMTP unconfigured,N/A,BLOCKED,BLOCKED,BLOCKED
+SAFE-04,Hardware,Physical GPS,Real device watchPosition,No mobile GPS device,Skipped,N/A,No physical device attached,N/A,NOT TESTED,NOT TESTED,NOT TESTED
+SAFE-05,PDF,Server binary PDF,Server-generated .pdf file,Browser print-only architecture,Skipped,N/A,Uses window.print() HTML,N/A,NOT TESTED,NOT TESTED,NOT TESTED
+SAFE-06,DB Migration,Migration 005 on prod,jobs_status_check update,Audit-only rule,Not executed,005 applied,Local only; pending on prod Neon,N/A,NOT TESTED,NOT TESTED,NOT TESTED

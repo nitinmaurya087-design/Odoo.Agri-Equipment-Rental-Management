@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth } from '@/lib/api/auth'
+import { readJsonBody } from '@/lib/api/parse-json'
 import { query } from '@/lib/db'
 
 export async function GET() {
@@ -16,7 +17,9 @@ export async function GET() {
 export async function PATCH(request: Request) {
   const { errorResponse } = await requireAuth()
   if (errorResponse) return errorResponse
-  const parsed = z.object({ id: z.string().uuid().optional(), markAllRead: z.boolean().optional() }).safeParse(await request.json())
+  const body = await readJsonBody(request)
+  if (!body.ok) return body.errorResponse
+  const parsed = z.object({ id: z.string().uuid().optional(), markAllRead: z.boolean().optional() }).safeParse(body.data)
   if (!parsed.success) return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
   if (parsed.data.markAllRead) {
     await query('UPDATE notifications SET is_read = TRUE WHERE is_read = FALSE')
