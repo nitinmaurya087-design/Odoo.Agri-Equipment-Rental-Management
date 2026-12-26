@@ -84,6 +84,7 @@ Executed in a single live run against `http://localhost:3000` + `krishifleet_loc
 | External map tile loading (headless sandbox) | **WARN / NETWORK** | `tile.openstreetmap.org` returned `status: 0` in the headless browser sandbox. |
 | Physical hardware GPS | **NOT TESTED** | Requires a physical mobile device with GPS hardware. |
 | Responsive overflow (`/dashboard` & `/dashboard/map`) | **PASS** | `0` horizontal overflow at `1440×900`, `1280×800`, `768×1024`, `390×844`, and `360×800`. |
+| Dashboard live metrics (`/dashboard`) | **PASS** | **Fixed bug:** Removed the last legacy Supabase error string (`"Unable to load live dashboard metrics. Verify Supabase configuration."`) from `src/app/(admin)/dashboard/page.tsx`, added `credentials: 'same-origin'`, `cache: 'no-store'`, and `401` redirect to `/login?next=%2Fdashboard`. Re-verified in browser (`HTTP 200`, `0` warnings, `0` console errors): Confirmed Bookings `1`, Available Machines `2`, Machines in Use `1`, Under Repair `1`, Available Operators `2`, Total Billed `₹3,750.00`, Season Revenue `₹7,150.00`, Outstanding Dues `₹1,750.00`, Completed Jobs `1` — matching `krishifleet_local` exactly across reloads. |
 
 ---
 
@@ -91,7 +92,7 @@ Executed in a single live run against `http://localhost:3000` + `krishifleet_loc
 
 - `npm run typecheck`: **PASS** (`0` errors)
 - `npm run lint`: **PASS** (`0` errors, `2` existing `<img>` warnings)
-- `npm test`: **PASS** (`9/9` test files, `39/39` tests — includes `jobs-lifecycle.test.ts` and `auth-security.test.ts` local `trustedOrigins` regression check)
+- `npm test`: **PASS** (`10/10` test files, `41/41` tests — includes `jobs-lifecycle.test.ts`, `auth-security.test.ts`, and `dashboard-metrics.test.ts`)
 - `npm run build`: **PASS** (`71/71` routes)
 
 ---

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
   Tractor,
   CalendarCheck,
@@ -105,6 +106,7 @@ const QUICK_ACTIONS = [
 ]
 
 export default function DashboardPage() {
+  const router = useRouter()
   const [season, setSeason] = useState<'all' | 'soybean' | 'wheat'>('all')
   const [data, setData] = useState<OverviewData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -113,10 +115,28 @@ export default function DashboardPage() {
   useEffect(() => {
     let active = true
     async function load() {
-      const res = await fetch(`/api/dashboard/overview?season=${season}`).catch(() => null)
+      const res = await fetch(`/api/dashboard/overview?season=${season}`, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      }).catch(() => null)
       if (!active) return
-      if (!res || !res.ok) {
-        setError('Unable to load live dashboard metrics. Verify Supabase configuration.')
+      if (!res) {
+        setError('Unable to reach the dashboard API. Please ensure the local server is running.')
+        setLoading(false)
+        return
+      }
+      if (res.status === 401) {
+        setError('Your session has expired. Redirecting to sign in...')
+        setLoading(false)
+        router.replace('/login?next=%2Fdashboard')
+        return
+      }
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null
+        setError(
+          body?.error ||
+            'Unable to load live dashboard metrics. Verify PostgreSQL database connectivity.'
+        )
         setLoading(false)
         return
       }
@@ -130,7 +150,7 @@ export default function DashboardPage() {
       active = false
       clearTimeout(t)
     }
-  }, [season])
+  }, [season, router])
 
   const ops = data?.operations
   const funnel = data?.funnel
