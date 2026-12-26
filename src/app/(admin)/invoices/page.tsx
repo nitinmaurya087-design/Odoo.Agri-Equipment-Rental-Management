@@ -186,14 +186,22 @@ export default function InvoicesPage() {
                           <Printer className="h-3.5 w-3.5 text-amber-400" />
                           हिंदी
                         </button>
+                        <a
+                          href={`/api/invoices/${inv.id}/pdf`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25 transition"
+                          title="Download server-generated binary PDF invoice"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          PDF
+                        </a>
                         <button
                           type="button"
                           onClick={() => downloadInvoiceFile(printable, inv.invoice_language || 'en')}
                           className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-[11px] font-medium text-slate-300 hover:bg-white/10 transition"
                           title="Download printable HTML invoice"
-                          aria-label={`Download ${inv.invoice_number}`}
+                          aria-label={`Download ${inv.invoice_number} HTML`}
                         >
-                          <Download className="h-3.5 w-3.5" />
+                          HTML
                         </button>
                       </div>
                     </td>
