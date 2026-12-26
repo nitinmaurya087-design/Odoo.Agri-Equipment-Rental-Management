@@ -47,6 +47,15 @@ export async function sendTransactionalEmail(
   }
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 export function buildBookingEmailHtml(params: {
   farmerName: string
   bookingCode: string
@@ -56,9 +65,9 @@ export function buildBookingEmailHtml(params: {
 }) {
   return `
     <div style="font-family:system-ui,-apple-system,sans-serif;color:#0f172a;line-height:1.5">
-      <h2 style="color:#15803d;margin-bottom:8px">Booking Update — ${params.bookingCode}</h2>
-      <p>Namaste ${params.farmerName},</p>
-      <p>Your booking for <strong>${params.equipmentName}</strong> on <strong>${params.startDate}</strong> is recorded with total amount <strong>₹${params.totalAmountINR.toLocaleString('en-IN')}</strong> (GST-free agricultural service).</p>
+      <h2 style="color:#15803d;margin-bottom:8px">Booking Update — ${escapeHtml(params.bookingCode)}</h2>
+      <p>Namaste ${escapeHtml(params.farmerName)},</p>
+      <p>Your booking for <strong>${escapeHtml(params.equipmentName)}</strong> on <strong>${escapeHtml(params.startDate)}</strong> is recorded with total amount <strong>₹${params.totalAmountINR.toLocaleString('en-IN')}</strong> (GST-free agricultural service).</p>
       <p style="font-size:12px;color:#64748b;margin-top:24px">KrishiFleet OS — Agricultural Equipment Rental &amp; Fleet Management</p>
     </div>
   `.trim()

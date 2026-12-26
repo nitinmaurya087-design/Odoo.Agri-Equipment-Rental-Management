@@ -9,6 +9,7 @@ import {
   createSignedUploadUrl,
   deleteStorageObject,
 } from '@/lib/storage'
+import { checkUploadBudget, recordReservedUpload } from '@/lib/storage-budget'
 
 const ALLOWED_UPLOAD_CONTENT_TYPES = new Set([
   'image/jpeg',
@@ -57,7 +58,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid bucket, file path, or file size (max 10 MB).' }, { status: 400 })
   }
 
-  const { action, bucket, path, contentType, expiresIn } = parsed.data
+  const { action, bucket, path, contentType, sizeBytes, expiresIn } = parsed.data
 
   if (action === 'upload') {
     const normalizedType = (contentType || '').toLowerCase().trim()
@@ -67,8 +68,31 @@ export async function POST(request: Request) {
         { status: 400 }
       )
     }
+
+    // Reserve worst-case MAX_UPLOAD_BYTES if caller omits sizeBytes so the budget cap cannot be bypassed
+    const reservedBytes = sizeBytes ?? MAX_UPLOAD_BYTES
+    const budget = checkUploadBudget(reservedBytes)
+    if (!budget.allowed) {
+      return NextResponse.json(
+        {
+          error: budget.reason || 'Upload budget exceeded.',
+          budgetExceeded: budget.status === 429,
+          remainingBytes: budget.remainingBytes,
+          remainingUploads: budget.remainingUploads,
+        },
+        { status: budget.status }
+      )
+    }
+
     const signedUrl = await createSignedUploadUrl(bucket, path, normalizedType, expiresIn)
-    return NextResponse.json({ signedUrl, expiresIn, provider: 'cloudflare-r2' })
+    recordReservedUpload(reservedBytes)
+    return NextResponse.json({
+      signedUrl,
+      expiresIn,
+      provider: 'cloudflare-r2',
+      remainingBytes: budget.remainingBytes,
+      remainingUploads: budget.remainingUploads,
+    })
   }
 
   if (action === 'delete') {
