@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireAuth, requireRole } from '@/lib/api/auth'
-import { query } from '@/lib/db'
+import { query, isDatabaseConfigured } from '@/lib/db'
 
 const inquirySchema = z.object({
-  full_name: z.string().trim().min(2).max(120),
+  full_name: z.string().trim().min(2, 'Please enter your full name.').max(120),
   mobile: z
     .string()
     .trim()
-    .regex(/^[0-9+\-\s]{8,16}$/, 'Enter a valid mobile number.'),
+    .regex(/^(?:\+91[\s-]?)?[6-9]\d{9}$|^[0-9+\-\s]{10,16}$/, 'Enter a valid 10-digit Indian mobile number.'),
   village: z.string().trim().max(120).optional(),
   equipment_interest: z.string().trim().max(120).optional(),
   message: z.string().trim().max(1000).optional(),
@@ -29,6 +29,15 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  if (!isDatabaseConfigured()) {
+    return NextResponse.json(
+      {
+        error: 'Inquiry service is temporarily unavailable while database configuration is being completed. Please try again shortly.',
+        code: 'SERVICE_UNAVAILABLE',
+      },
+      { status: 503 }
+    )
+  }
   try {
     const parsed = inquirySchema.safeParse(await request.json())
     if (!parsed.success) {
