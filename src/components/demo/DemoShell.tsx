@@ -325,13 +325,15 @@ export function DemoShell({ children }: { children: ReactNode }) {
                   <span className="hidden sm:inline">{t('nav.demoBadge')}</span>
                   <span className="sm:hidden">DEMO</span>
                 </span>
-                <Link
-                  href="/login"
-                  className="cb-btn h-9 px-3 text-xs hidden sm:inline-flex shrink-0"
-                >
-                  <LogIn size={14} />
-                  {t('nav.signIn')}
-                </Link>
+                <span className="hidden sm:inline-flex shrink-0">
+                  <Link
+                    href="/login"
+                    className="cb-btn h-9 px-3 text-xs"
+                  >
+                    <LogIn size={14} />
+                    {t('nav.signIn')}
+                  </Link>
+                </span>
                 <Link
                   href="/demo/settings"
                   className="hidden sm:grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--cb-glass-2)] text-xs font-bold shadow-[inset_0_0_0_1px_var(--cb-rim)]"
