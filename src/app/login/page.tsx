@@ -27,7 +27,7 @@ export default function LoginPage() {
       })
 
       if (res.error) {
-        setError(res.error.message || 'Invalid credentials or Neon PostgreSQL not yet configured.')
+        setError(res.error.message || 'Invalid email or password. Please try again.')
         return
       }
 
@@ -37,7 +37,7 @@ export default function LoginPage() {
       router.push(safeNext)
       router.refresh()
     } catch {
-      setError('Unable to reach authentication server. Verify DATABASE_URL and BETTER_AUTH_SECRET.')
+      setError('Authentication service is temporarily unavailable. Please try again shortly.')
     } finally {
       setLoading(false)
     }

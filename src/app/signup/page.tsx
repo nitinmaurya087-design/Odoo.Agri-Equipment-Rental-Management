@@ -34,14 +34,14 @@ export default function SignupPage() {
       })
 
       if (res.error) {
-        setError(res.error.message || 'Could not create account. Verify DATABASE_URL and BETTER_AUTH_SECRET.')
+        setError(res.error.message || 'Could not create account. Please check your details and try again.')
         return
       }
 
       router.push('/dashboard')
       router.refresh()
     } catch {
-      setError('Unable to reach authentication server. Verify DATABASE_URL and BETTER_AUTH_SECRET.')
+      setError('Authentication service is temporarily unavailable. Please try again shortly.')
     } finally {
       setLoading(false)
     }
