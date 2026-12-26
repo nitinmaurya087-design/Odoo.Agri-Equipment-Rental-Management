@@ -784,7 +784,7 @@ export const INITIAL_DEMO_SETTINGS: DemoSettings = {
   tagline: 'Reliable Agricultural Machinery Rental & Fleet Management',
   ownerName: 'Operations Administrator (Demo)',
   phone: '+91-XXXXX-XXXXX (Configurable)',
-  email: 'ops@dhartiagri-demo.example',
+  email: 'ops@krishifleet-demo.example',
   address: 'Main Mandi Road, Barabanki, Uttar Pradesh (Sample)',
   currency: 'INR (₹)',
   gstExemptAgri: true,

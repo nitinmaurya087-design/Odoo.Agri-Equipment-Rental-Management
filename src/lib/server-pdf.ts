@@ -75,7 +75,7 @@ export async function generateInvoicePdfBytes(data: ServerInvoicePdfInput): Prom
     color: rgb(1, 1, 1),
   })
   page.drawText(
-    safeText(data.businessAddress || 'Dharti Agri Rentals - Agricultural Equipment Rental'),
+    safeText(data.businessAddress || 'KrishiFleet OS - Agricultural Equipment Rental'),
     { x: margin, y: height - 70, size: 10, font, color: rgb(0.82, 0.93, 0.87) }
   )
   if (data.businessPhone) {
@@ -185,7 +185,7 @@ export async function generateInvoicePdfBytes(data: ServerInvoicePdfInput): Prom
 
   // Footer
   page.drawLine({ start: { x: margin, y: 74 }, end: { x: rightX, y: 74 }, thickness: 0.75, color: line })
-  page.drawText('Thank you for choosing KrishiFleet OS (Dharti Agri Rentals).', {
+  page.drawText('Thank you for choosing KrishiFleet OS.', {
     x: margin,
     y: 54,
     size: 9.5,

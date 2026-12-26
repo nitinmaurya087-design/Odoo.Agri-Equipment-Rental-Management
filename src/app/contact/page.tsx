@@ -148,6 +148,7 @@ export default function ContactPage() {
                     <option value="Tractor">Tractor</option>
                     <option value="Combine Harvester">Combine Harvester</option>
                     <option value="Rotavator">Rotavator</option>
+                    <option value="Seed Drill">Seed Drill</option>
                     <option value="Straw Reaper">Straw Reaper</option>
                     <option value="Small Tools">Small Tools</option>
                   </select>

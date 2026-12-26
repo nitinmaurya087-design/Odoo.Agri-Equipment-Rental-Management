@@ -429,26 +429,26 @@ export function RiseTitle({ text }: { text: string }) {
     >
       {words.map((w, wi) => (
         <span key={`${text}-${wi}`} aria-hidden="true">
-          <span className="inline-block overflow-hidden pb-[.18em] align-top">
+          <span className="inline-block overflow-visible pb-[.1em] align-top">
             {hasComplexScript ? (
               <motion.span
                 className="inline-block"
-                initial={{ y: '110%' }}
-                animate={{ y: 0 }}
-                transition={{ duration: 0.65, ease: EXPO, delay: wi * 0.06 }}
+                initial={{ y: 8, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                transition={{ duration: 0.35, ease: EXPO, delay: wi * 0.04 }}
               >
                 {w}
               </motion.span>
             ) : (
               [...w].map((c, ci) => {
-                const d = n++ * 0.018
+                const d = n++ * 0.012
                 return (
                   <motion.span
                     key={ci}
                     className="inline-block"
-                    initial={{ y: '110%' }}
-                    animate={{ y: 0 }}
-                    transition={{ duration: 0.72, ease: EXPO, delay: d }}
+                    initial={{ y: 8, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    transition={{ duration: 0.35, ease: EXPO, delay: d }}
                   >
                     {c}
                   </motion.span>

@@ -48,9 +48,16 @@ export default function AboutPage() {
           })}
         </div>
 
-        <div className="glass-panel rounded-2xl p-6 text-xs text-slate-400">
-          <p className="font-semibold text-white mb-1">Business Details (Editable Placeholder)</p>
-          <p>[Business Name Placeholder] • [Address Placeholder] • [Phone Placeholder] • [Email Placeholder]</p>
+        <div className="glass-panel rounded-2xl p-6 text-xs text-slate-300 space-y-1.5">
+          <p className="font-semibold text-white">KrishiFleet OS — Operations &amp; Support</p>
+          <p>
+            Agricultural Equipment Rental &amp; Fleet Management Platform • Bilingual EN / हिन्दी •
+            Use our{' '}
+            <Link href="/contact" className="text-emerald-400 underline hover:text-emerald-300">
+              Contact &amp; Rental Inquiry
+            </Link>{' '}
+            page to request machinery availability or operator dispatch.
+          </p>
         </div>
       </main>
     </div>

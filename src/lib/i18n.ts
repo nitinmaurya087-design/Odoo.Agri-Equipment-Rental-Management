@@ -187,7 +187,7 @@ export const TRANSLATIONS = {
   hi: {
     // Brand & Shell
     'brand.name': 'KrishiFleet OS',
-    'brand.tagline': 'धरती एग्री रेंटल्स',
+    'brand.tagline': 'कृषिफ्लीट ऑपरेशंस',
     'brand.adminSubtitle': 'कृषि उपकरण किराया प्रणाली',
     'nav.overview': 'सारांश',
     'nav.dashboard': 'डैशबोर्ड',

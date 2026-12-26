@@ -504,8 +504,8 @@ export default function InvoicesPage() {
                 activeReceiptPrintable.village
                   ? `${activeReceiptPrintable.village} · ${Number(activeReceiptPrintable.taxRate || 0) > 0 ? `Tax ${activeReceiptPrintable.taxRate}%` : 'GST-Free Receipt'}`
                   : Number(activeReceiptPrintable.taxRate || 0) > 0
-                    ? `Dharti Agri Rentals · Tax ${activeReceiptPrintable.taxRate}%`
-                    : 'Dharti Agri Rentals · GST-Free Receipt'
+                    ? `KrishiFleet OS · Tax ${activeReceiptPrintable.taxRate}%`
+                    : 'KrishiFleet OS · GST-Free Receipt'
               }
               date={formatIndianDate(activeReceiptInvoice.invoice_date)}
               orderNumber={activeReceiptPrintable.invoiceNo}
@@ -536,7 +536,7 @@ export default function InvoicesPage() {
             <ReceiptPrinter
               key="draft-preview"
               store="KrishiFleet OS"
-              address="Dharti Agri Rentals · GST-Free Preview"
+              address="KrishiFleet OS · GST-Free Preview"
               date={todayLabel}
               orderNumber="DRAFT-001"
               table={draftFarmer?.full_name || 'Select Farmer'}
@@ -645,54 +645,74 @@ export default function InvoicesPage() {
             </select>
           </div>
           <div className="grid grid-cols-2 gap-2.5">
-            <input
-              type="number"
-              step="0.1"
-              min="0"
-              placeholder="Quantity"
-              value={form.quantity}
-              onChange={(e) => setForm({ ...form, quantity: e.target.value })}
-              className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white"
-            />
-            <input
-              type="number"
-              step="0.1"
-              min="0"
-              placeholder="Rate (₹)"
-              value={form.unit_rate}
-              onChange={(e) => setForm({ ...form, unit_rate: e.target.value })}
-              className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white"
-            />
+            <div>
+              <label htmlFor="inv-qty" className="mb-1 block text-[11px] text-slate-400">Quantity</label>
+              <input
+                id="inv-qty"
+                type="number"
+                step="0.1"
+                min="0"
+                placeholder="Quantity"
+                value={form.quantity}
+                onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+                className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label htmlFor="inv-rate" className="mb-1 block text-[11px] text-slate-400">Rate (₹)</label>
+              <input
+                id="inv-rate"
+                type="number"
+                step="0.1"
+                min="0"
+                placeholder="Rate (₹)"
+                value={form.unit_rate}
+                onChange={(e) => setForm({ ...form, unit_rate: e.target.value })}
+                className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white"
+              />
+            </div>
           </div>
           <div className="grid grid-cols-3 gap-2">
-            <input
-              type="number"
-              step="1"
-              min="0"
-              placeholder="Extra (₹)"
-              value={form.additional_charges}
-              onChange={(e) => setForm({ ...form, additional_charges: e.target.value })}
-              className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white"
-            />
-            <input
-              type="number"
-              step="1"
-              min="0"
-              placeholder="Discount (₹)"
-              value={form.discount}
-              onChange={(e) => setForm({ ...form, discount: e.target.value })}
-              className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white"
-            />
-            <input
-              type="number"
-              step="0.5"
-              min="0"
-              max="28"
-              placeholder="Tax %"
-              value={form.tax_rate}
-              onChange={(e) => setForm({ ...form, tax_rate: e.target.value })}
-              className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white"
-            />
+            <div>
+              <label htmlFor="inv-extra" className="mb-1 block text-[11px] text-slate-400">Extra (₹)</label>
+              <input
+                id="inv-extra"
+                type="number"
+                step="1"
+                min="0"
+                placeholder="Extra (₹)"
+                value={form.additional_charges}
+                onChange={(e) => setForm({ ...form, additional_charges: e.target.value })}
+                className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label htmlFor="inv-disc" className="mb-1 block text-[11px] text-slate-400">Discount (₹)</label>
+              <input
+                id="inv-disc"
+                type="number"
+                step="1"
+                min="0"
+                placeholder="Discount (₹)"
+                value={form.discount}
+                onChange={(e) => setForm({ ...form, discount: e.target.value })}
+                className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label htmlFor="inv-tax" className="mb-1 block text-[11px] text-slate-400">Tax %</label>
+              <input
+                id="inv-tax"
+                type="number"
+                step="0.5"
+                min="0"
+                max="28"
+                placeholder="Tax %"
+                value={form.tax_rate}
+                onChange={(e) => setForm({ ...form, tax_rate: e.target.value })}
+                className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-white"
+              />
+            </div>
           </div>
           <input
             type="text"
