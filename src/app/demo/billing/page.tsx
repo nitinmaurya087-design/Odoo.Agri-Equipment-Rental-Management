@@ -1,16 +1,18 @@
 'use client'
 
 import { useState } from 'react'
-import { Plus, IndianRupee, Eye, AlertCircle } from 'lucide-react'
+import { Plus, IndianRupee, Eye, AlertCircle, Printer } from 'lucide-react'
 import { useDemo } from '@/components/demo/DemoContext'
 import type { DemoInvoice, DemoPayment } from '@/lib/demo-data'
 import { formatINR } from '@/lib/utils'
 import { PageHeader, StatusBadge, DemoModal, SampleNotice, KpiCard } from '@/components/demo/DemoUI'
+import { ReceiptPrinter } from '@/components/ui/receipt-printer'
 
 export default function DemoBillingPage() {
   const { invoices, payments, bookings, recordPayment, addInvoice } = useDemo()
   const [tab, setTab] = useState<'invoices' | 'payments'>('invoices')
   const [selectedInv, setSelectedInv] = useState<DemoInvoice | null>(null)
+  const [printerInvId, setPrinterInvId] = useState<string>(invoices[0]?.id || '')
   const [payTarget, setPayTarget] = useState<DemoInvoice | null>(null)
   const [payAmount, setPayAmount] = useState('')
   const [payMethod, setPayMethod] = useState<DemoPayment['method']>('UPI')
@@ -29,6 +31,7 @@ export default function DemoBillingPage() {
   const totalBilled = invoices.reduce((s, i) => s + i.total, 0)
   const totalCollected = invoices.reduce((s, i) => s + i.paidAmount, 0)
   const totalOutstanding = Math.max(0, totalBilled - totalCollected)
+  const activePrinterInv = invoices.find((i) => i.id === printerInvId) || invoices[0]
 
   function openPayModal(inv: DemoInvoice) {
     setPayTarget(inv)
@@ -143,66 +146,113 @@ export default function DemoBillingPage() {
       </div>
 
       {tab === 'invoices' ? (
-        <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
-                <tr>
-                  <th className="px-5 py-3">Invoice</th>
-                  <th className="px-4 py-3">Farmer</th>
-                  <th className="px-4 py-3">Service</th>
-                  <th className="px-4 py-3">Total (₹)</th>
-                  <th className="px-4 py-3">Balance Due</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {invoices.map((inv) => {
-                  const balance = Math.max(0, inv.total - inv.paidAmount)
-                  return (
-                    <tr key={inv.id} className="hover:bg-slate-50/70">
-                      <td className="px-5 py-3.5">
-                        <p className="font-semibold text-slate-900">{inv.invoiceNo}</p>
-                        <p className="text-[11px] text-slate-400">Due {inv.dueDate}</p>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <p className="font-medium text-slate-800">{inv.farmerName}</p>
-                        <p className="text-[11px] text-slate-400">{inv.village}</p>
-                      </td>
-                      <td className="px-4 py-3.5 text-slate-600">{inv.serviceSummary}</td>
-                      <td className="px-4 py-3.5 font-semibold text-slate-900 whitespace-nowrap">{formatINR(inv.total)}</td>
-                      <td className={`px-4 py-3.5 font-semibold whitespace-nowrap ${balance > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                        {formatINR(balance)}
-                      </td>
-                      <td className="px-4 py-3.5"><StatusBadge status={inv.status} /></td>
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedInv(inv)}
-                            className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50"
-                            title="View invoice details"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                          </button>
-                          {balance > 0 && (
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
+          <div className="xl:col-span-8 rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th className="px-5 py-3">Invoice</th>
+                    <th className="px-4 py-3">Farmer</th>
+                    <th className="px-4 py-3">Service</th>
+                    <th className="px-4 py-3">Total (₹)</th>
+                    <th className="px-4 py-3">Balance Due</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-5 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {invoices.map((inv) => {
+                    const balance = Math.max(0, inv.total - inv.paidAmount)
+                    const isActivePrint = activePrinterInv?.id === inv.id
+                    return (
+                      <tr
+                        key={inv.id}
+                        className={`hover:bg-slate-50/70 ${isActivePrint ? 'bg-emerald-50/45' : ''}`}
+                      >
+                        <td className="px-5 py-3.5">
+                          <p className="font-semibold text-slate-900">{inv.invoiceNo}</p>
+                          <p className="text-[11px] text-slate-400">Due {inv.dueDate}</p>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <p className="font-medium text-slate-800">{inv.farmerName}</p>
+                          <p className="text-[11px] text-slate-400">{inv.village}</p>
+                        </td>
+                        <td className="px-4 py-3.5 text-slate-600">{inv.serviceSummary}</td>
+                        <td className="px-4 py-3.5 font-semibold text-slate-900 whitespace-nowrap">{formatINR(inv.total)}</td>
+                        <td className={`px-4 py-3.5 font-semibold whitespace-nowrap ${balance > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                          {formatINR(balance)}
+                        </td>
+                        <td className="px-4 py-3.5"><StatusBadge status={inv.status} /></td>
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center justify-end gap-1.5">
                             <button
                               type="button"
-                              onClick={() => openPayModal(inv)}
-                              className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                              onClick={() => setPrinterInvId(inv.id)}
+                              className={`rounded-lg border p-1.5 transition ${
+                                isActivePrint
+                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                                  : 'border-slate-200 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700'
+                              }`}
+                              title="Load into Receipt Printer"
+                              aria-label={`Print ${inv.invoiceNo}`}
                             >
-                              Record Payment
+                              <Printer className="h-3.5 w-3.5" />
                             </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedInv(inv)}
+                              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50"
+                              title="View invoice details"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                            </button>
+                            {balance > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => openPayModal(inv)}
+                                className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700 whitespace-nowrap"
+                              >
+                                Record Payment
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
+
+          {activePrinterInv && (
+            <div className="xl:col-span-4 flex flex-col items-center">
+              <p className="mb-3 text-center text-xs font-medium cb-muted">
+                Click any row&apos;s <Printer className="inline h-3.5 w-3.5 mx-0.5" /> button, then print &amp; pull to tear off
+              </p>
+              <ReceiptPrinter
+                key={activePrinterInv.id}
+                store="Dharti Agri Rentals"
+                address={`${activePrinterInv.village} · GST-Free Receipt`}
+                date={activePrinterInv.issuedDate}
+                orderNumber={activePrinterInv.invoiceNo}
+                table={activePrinterInv.farmerName.replace(' (Sample)', '')}
+                message={`Status: ${activePrinterInv.status} · Thank you!`}
+                taxRate={0}
+                tips={[]}
+                currency="INR"
+                autoPrint={false}
+                items={[
+                  {
+                    name: activePrinterInv.serviceSummary,
+                    quantity: 1,
+                    price: activePrinterInv.total,
+                  },
+                ]}
+              />
+            </div>
+          )}
         </div>
       ) : (
         <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
