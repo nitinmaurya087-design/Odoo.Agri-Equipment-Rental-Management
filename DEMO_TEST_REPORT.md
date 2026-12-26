@@ -71,7 +71,8 @@ Executed in a single live run against `http://localhost:3000` + `krishifleet_loc
 
 - **Implementation:** `src/lib/invoice-pdf.ts` (`buildInvoiceHtml`) generates self-contained, Devanagari-safe HTML (`Noto Sans Devanagari`) with `@media print` styles for browser Print / Save-as-PDF.
 - **EN & HI Parity:** `src/lib/__tests__/i18n-invoice.test.ts` (**5/5 PASS**) verifies English and Hindi keys, currency/date formatting, and invoice HTML output.
-- **Server-side binary PDF:** **NOT IMPLEMENTED** (uses printable HTML + `window.print()`).
+- **Server-side binary PDF:** **NOT IMPLEMENTED** (uses printable HTML + `window.print()` / browser Save-as-PDF; no generated `.pdf` file was inspected server-side).
+- **Interactive Receipt Printer (`/invoices`):** **PASS** — Added live tear-off `ReceiptPrinter` below the table with row `Receipt` selector, `Paid`, `Balance`, `Status`, and real `Additional Charges` / `Discount` line items. Verified against PostgreSQL `INV-LOCAL-001`: `KrishiFleet OS`, `Barabanki · GST-Free Receipt`, `Ramesh Kumar Verma`, `5 × 750.00 = ₹3,750.00`, `Paid: ₹2,000.00 · Balance: ₹1,750.00 · Status: partial`, `0` console errors, `0` overflow at `1440×900` and `390×844` (long text truncates with ellipsis visually on the narrow paper slip while remaining full in DOM).
 
 ---
 
@@ -93,7 +94,7 @@ Executed in a single live run against `http://localhost:3000` + `krishifleet_loc
 
 - `npm run typecheck`: **PASS** (`0` errors)
 - `npm run lint`: **PASS** (`0` errors, `2` existing `<img>` warnings)
-- `npm test`: **PASS** (`10/10` test files, `41/41` tests — includes `jobs-lifecycle.test.ts`, `auth-security.test.ts`, and `dashboard-metrics.test.ts`)
+- `npm test`: **PASS** (`10/10` test files, `42/42` tests — includes `jobs-lifecycle.test.ts`, `auth-security.test.ts`, `dashboard-metrics.test.ts`, and `i18n-invoice.test.ts` edge-case escaping/totals)
 - `npm run build`: **PASS** (`71/71` routes)
 
 ---

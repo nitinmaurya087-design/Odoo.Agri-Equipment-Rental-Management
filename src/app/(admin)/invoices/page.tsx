@@ -235,7 +235,7 @@ export default function InvoicesPage() {
               date={formatIndianDate(activeReceiptInvoice.invoice_date)}
               orderNumber={activeReceiptPrintable.invoiceNo}
               table={activeReceiptPrintable.farmerName}
-              message={`Balance: ${formatINR(activeReceiptInvoice.balance_amount)} · Status: ${activeReceiptInvoice.status} · Thank you!`}
+              message={`Paid: ${formatINR(activeReceiptPrintable.paidAmount)} · Balance: ${formatINR(activeReceiptInvoice.balance_amount)} · Status: ${activeReceiptInvoice.status}`}
               taxRate={Number(activeReceiptPrintable.taxRate || 0) / 100}
               tips={[]}
               currency="INR"
@@ -249,6 +249,24 @@ export default function InvoicesPage() {
                       ? Number(activeReceiptPrintable.rate)
                       : activeReceiptPrintable.total,
                 },
+                ...(Number(activeReceiptPrintable.additionalCharges || 0) > 0
+                  ? [
+                      {
+                        name: 'Additional Charges',
+                        quantity: 1,
+                        price: Number(activeReceiptPrintable.additionalCharges),
+                      },
+                    ]
+                  : []),
+                ...(Number(activeReceiptPrintable.discount || 0) > 0
+                  ? [
+                      {
+                        name: 'Discount',
+                        quantity: 1,
+                        price: -Number(activeReceiptPrintable.discount),
+                      },
+                    ]
+                  : []),
               ]}
             />
           </div>

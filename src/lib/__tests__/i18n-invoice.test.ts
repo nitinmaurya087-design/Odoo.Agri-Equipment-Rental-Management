@@ -68,4 +68,29 @@ describe('Bilingual Invoice PDF HTML generator', () => {
     expect(html).toContain('Harishchandra Mishra')
     expect(html).toContain('INV-2026-102')
   })
+
+  it('handles long farmer names, long addresses, large amounts, discounts, extra charges, and HTML escaping', () => {
+    const html = buildInvoiceHtml(
+      {
+        ...sample,
+        farmerName: 'Shri Ramchandra Pratap Singh Chauhan <script>alert(1)</script>',
+        village: 'Gram Post Mohammadpur Khala, Tehsil Fatehpur, District Barabanki, Uttar Pradesh 225305',
+        subtotal: 1200000,
+        additionalCharges: 50000,
+        discount: 5000,
+        taxRate: 0,
+        taxAmount: 0,
+        total: 1245000,
+        paidAmount: 245000,
+        status: 'partial',
+      },
+      'hi'
+    )
+    expect(html).not.toContain('<script>alert(1)</script>')
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+    expect(html).toContain('12,45,000')
+    expect(html).toContain('10,00,000')
+    expect(html).toContain('2,45,000')
+    expect(html).toContain('GST-मुक्त कृषि सेवा')
+  })
 })
