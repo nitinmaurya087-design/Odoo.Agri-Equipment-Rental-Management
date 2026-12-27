@@ -148,6 +148,27 @@ export function FleetMapClient() {
   const [syncStatus, setSyncStatus] = useState<string | null>(null)
   const hasCenteredOnLiveFixRef = useRef(false)
   const lastUserSyncRef = useRef(0)
+  const lowAccFallbackTriedRef = useRef(false)
+  const [permState, setPermState] = useState<'granted' | 'denied' | 'prompt' | 'unknown'>('unknown')
+  const [lastGeoErrorCode, setLastGeoErrorCode] = useState<number | null>(null)
+  const [myDbSyncStatus, setMyDbSyncStatus] = useState<string>('idle')
+  const [lastSyncError, setLastSyncError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !navigator.permissions?.query) return
+    let active = true
+    navigator.permissions
+      .query({ name: 'geolocation' as PermissionName })
+      .then((res) => {
+        if (!active) return
+        setPermState(res.state as 'granted' | 'denied' | 'prompt')
+        res.onchange = () => setPermState(res.state as 'granted' | 'denied' | 'prompt')
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
 
   const persistMyLocation = useCallback(
     async (payload: {
@@ -160,14 +181,23 @@ export function FleetMapClient() {
       if (payload.action === 'update' && now - lastUserSyncRef.current < 5000) return
       lastUserSyncRef.current = now
       try {
-        await fetch('/api/map/my-location', {
+        const res = await fetch('/api/map/my-location', {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         })
+        if (res.ok) {
+          setMyDbSyncStatus(payload.action === 'stop' ? 'stopped (offline)' : `synced ${new Date().toLocaleTimeString('en-IN')}`)
+          setLastSyncError(null)
+        } else {
+          const json = await res.json().catch(() => ({}))
+          setMyDbSyncStatus(`error (HTTP ${res.status})`)
+          setLastSyncError(json.error || `HTTP ${res.status}`)
+        }
       } catch {
-        // Non-fatal: keep local marker live even if network drops briefly
+        setMyDbSyncStatus('network error')
+        setLastSyncError('Network error syncing location to server.')
       }
     },
     []
@@ -486,49 +516,63 @@ export function FleetMapClient() {
     }
 
     setGpsState('connecting')
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const { latitude, longitude, accuracy } = pos.coords
-        if (!isValidCoords(latitude, longitude)) {
-          setGpsState('unavailable')
-          setGpsError('Browser returned invalid GPS coordinates.')
-          return
-        }
-        const next = {
-          latitude,
-          longitude,
-          accuracy: Number.isFinite(accuracy) ? accuracy : 0,
-          updatedAt: new Date(pos.timestamp).toLocaleTimeString('en-IN'),
-          source: 'live' as const,
-        }
-        setDevicePos(next)
-        setGpsState('active')
-        mapRef.current?.flyTo({
-          center: [next.longitude, next.latitude],
-          zoom: 14,
-          duration: 850,
-        })
-        void persistMyLocation({
+    setLastGeoErrorCode(null)
+    const onSuccess = (pos: GeolocationPosition) => {
+      const { latitude, longitude, accuracy } = pos.coords
+      if (!isValidCoords(latitude, longitude)) {
+        setGpsState('unavailable')
+        setGpsError('Browser returned invalid GPS coordinates.')
+        return
+      }
+      const next = {
+        latitude,
+        longitude,
+        accuracy: Number.isFinite(accuracy) ? accuracy : 0,
+        updatedAt: new Date(pos.timestamp).toLocaleTimeString('en-IN'),
+        source: 'live' as const,
+      }
+      setDevicePos(next)
+      setGpsState('active')
+      setGpsError(null)
+      mapRef.current?.flyTo({
+        center: [next.longitude, next.latitude],
+        zoom: 14,
+        duration: 850,
+      })
+      void persistMyLocation({
+        action: 'update',
+        latitude: next.latitude,
+        longitude: next.longitude,
+        accuracy_m: next.accuracy,
+      })
+      if (selectedOperatorIdRef.current) {
+        void persistOperatorLocation(selectedOperatorIdRef.current, {
           action: 'update',
           latitude: next.latitude,
           longitude: next.longitude,
           accuracy_m: next.accuracy,
         })
-        if (selectedOperatorIdRef.current) {
-          void persistOperatorLocation(selectedOperatorIdRef.current, {
-            action: 'update',
-            latitude: next.latitude,
-            longitude: next.longitude,
-            accuracy_m: next.accuracy,
-          })
-        }
-      },
-      (err) => {
-        const { state, message } = formatGeoError(err)
-        setGpsState(state)
-        setGpsError(message)
-      },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+      }
+    }
+    const onError = (err: GeolocationPositionError, isFallback: boolean) => {
+      setLastGeoErrorCode(err.code)
+      // Two-stage fallback: retry once with low-accuracy network/Wi-Fi location on TIMEOUT or UNAVAILABLE
+      if (!isFallback && (err.code === err.TIMEOUT || err.code === err.POSITION_UNAVAILABLE)) {
+        navigator.geolocation.getCurrentPosition(
+          onSuccess,
+          (fallbackErr) => onError(fallbackErr, true),
+          { enableHighAccuracy: false, timeout: 20000, maximumAge: 60000 }
+        )
+        return
+      }
+      const { state, message } = formatGeoError(err)
+      setGpsState(state)
+      setGpsError(message)
+    }
+    navigator.geolocation.getCurrentPosition(
+      onSuccess,
+      (err) => onError(err, false),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
     )
   }, [persistMyLocation, persistOperatorLocation])
 
@@ -547,60 +591,84 @@ export function FleetMapClient() {
     }
     if (watchIdRef.current !== null) return
     hasCenteredOnLiveFixRef.current = false
+    lowAccFallbackTriedRef.current = false
+    setLastGeoErrorCode(null)
     setGpsState('connecting')
     setTracking(true)
-    watchIdRef.current = navigator.geolocation.watchPosition(
-      (pos) => {
-        const { latitude, longitude, accuracy } = pos.coords
-        if (!isValidCoords(latitude, longitude)) {
-          setGpsState('unavailable')
-          setGpsError('Received invalid GPS coordinates from browser.')
-          return
-        }
-        const next = {
-          latitude,
-          longitude,
-          accuracy: Number.isFinite(accuracy) ? accuracy : 0,
-          updatedAt: new Date(pos.timestamp).toLocaleTimeString('en-IN'),
-          source: 'live' as const,
-        }
-        setDevicePos(next)
-        setGpsState('active')
-        if (!hasCenteredOnLiveFixRef.current) {
-          hasCenteredOnLiveFixRef.current = true
-          mapRef.current?.flyTo({
-            center: [next.longitude, next.latitude],
-            zoom: 14,
-            duration: 850,
-          })
-        }
-        void persistMyLocation({
-          action: 'update',
-          latitude: next.latitude,
-          longitude: next.longitude,
-          accuracy_m: next.accuracy,
-        })
-        if (selectedOperatorIdRef.current) {
-          void persistOperatorLocation(selectedOperatorIdRef.current, {
+
+    const attachWatcher = (highAccuracy: boolean) => {
+      if (watchIdRef.current !== null) {
+        navigator.geolocation.clearWatch(watchIdRef.current)
+        watchIdRef.current = null
+      }
+      watchIdRef.current = navigator.geolocation.watchPosition(
+        (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords
+          if (!isValidCoords(latitude, longitude)) {
+            setGpsState('unavailable')
+            setGpsError('Received invalid GPS coordinates from browser.')
+            return
+          }
+          const next = {
+            latitude,
+            longitude,
+            accuracy: Number.isFinite(accuracy) ? accuracy : 0,
+            updatedAt: new Date(pos.timestamp).toLocaleTimeString('en-IN'),
+            source: 'live' as const,
+          }
+          setDevicePos(next)
+          setGpsState('active')
+          setGpsError(null)
+          if (!hasCenteredOnLiveFixRef.current) {
+            hasCenteredOnLiveFixRef.current = true
+            mapRef.current?.flyTo({
+              center: [next.longitude, next.latitude],
+              zoom: 14,
+              duration: 850,
+            })
+          }
+          void persistMyLocation({
             action: 'update',
             latitude: next.latitude,
             longitude: next.longitude,
             accuracy_m: next.accuracy,
           })
-        }
-      },
-      (err) => {
-        setTracking(false)
-        if (watchIdRef.current !== null) {
-          navigator.geolocation.clearWatch(watchIdRef.current)
-          watchIdRef.current = null
-        }
-        const { state, message } = formatGeoError(err)
-        setGpsState(state)
-        setGpsError(message)
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
-    )
+          if (selectedOperatorIdRef.current) {
+            void persistOperatorLocation(selectedOperatorIdRef.current, {
+              action: 'update',
+              latitude: next.latitude,
+              longitude: next.longitude,
+              accuracy_m: next.accuracy,
+            })
+          }
+        },
+        (err) => {
+          setLastGeoErrorCode(err.code)
+          if (
+            highAccuracy &&
+            !lowAccFallbackTriedRef.current &&
+            (err.code === err.TIMEOUT || err.code === err.POSITION_UNAVAILABLE)
+          ) {
+            lowAccFallbackTriedRef.current = true
+            attachWatcher(false)
+            return
+          }
+          setTracking(false)
+          if (watchIdRef.current !== null) {
+            navigator.geolocation.clearWatch(watchIdRef.current)
+            watchIdRef.current = null
+          }
+          const { state, message } = formatGeoError(err)
+          setGpsState(state)
+          setGpsError(message)
+        },
+        highAccuracy
+          ? { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
+          : { enableHighAccuracy: false, timeout: 20000, maximumAge: 60000 }
+      )
+    }
+
+    attachWatcher(true)
   }, [persistMyLocation, persistOperatorLocation])
 
   const stopTracking = useCallback(() => {
@@ -793,7 +861,7 @@ export function FleetMapClient() {
             onChange={(e) => setSelectedOperatorId(e.target.value)}
             className="rounded-lg border border-white/10 bg-[#0d1424] px-2 py-1 text-[11px] text-slate-200 focus:border-emerald-400 focus:outline-none"
           >
-            <option value="">Browser-only GPS (no DB sync)</option>
+            <option value="">My Account Live GPS (auto DB sync)</option>
             {records
               .filter((r) => r.kind === 'operator')
               .map((op) => (
@@ -815,6 +883,25 @@ export function FleetMapClient() {
           <span>{gpsError || apiError}</span>
         </div>
       )}
+
+      <details className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 text-[11px] text-slate-400">
+        <summary className="cursor-pointer font-medium text-slate-300 hover:text-white">
+          GPS Diagnostics
+        </summary>
+        <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-4 font-mono text-[10px]">
+          <span>Secure context: <b className="text-slate-200">{typeof window !== 'undefined' && window.isSecureContext ? 'YES' : 'NO'}</b></span>
+          <span>Geolocation API: <b className="text-slate-200">{typeof navigator !== 'undefined' && Boolean(navigator.geolocation) ? 'YES' : 'NO'}</b></span>
+          <span>Permission: <b className="text-slate-200 uppercase">{permState}</b></span>
+          <span>State: <b className="text-slate-200">{gpsState}</b></span>
+          <span>Last error code: <b className="text-slate-200">{lastGeoErrorCode ?? 'none'}</b></span>
+          <span>Accuracy: <b className="text-slate-200">{devicePos ? `±${Math.round(devicePos.accuracy)}m` : '—'}</b></span>
+          <span>Last fix: <b className="text-slate-200">{devicePos?.updatedAt || '—'}</b></span>
+          <span>DB sync: <b className="text-slate-200">{myDbSyncStatus}{lastSyncError ? ` (${lastSyncError})` : ''}</b></span>
+        </div>
+        <p className="mt-1.5 text-[10px] text-slate-500">
+          Note: High-accuracy GPS falls back once to network/Wi-Fi location if indoor lock times out. Mobile browsers pause GPS when backgrounded.
+        </p>
+      </details>
 
       {/* Main Map + Side Panel */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
