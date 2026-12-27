@@ -150,12 +150,18 @@ export function FleetMapClient() {
   const lastUserSyncRef = useRef(0)
   const lowAccFallbackTriedRef = useRef(false)
   const [permState, setPermState] = useState<'granted' | 'denied' | 'prompt' | 'unknown'>('unknown')
+  const [secureCtx, setSecureCtx] = useState<boolean | null>(null)
+  const [geoSupported, setGeoSupported] = useState<boolean | null>(null)
   const [lastGeoErrorCode, setLastGeoErrorCode] = useState<number | null>(null)
   const [myDbSyncStatus, setMyDbSyncStatus] = useState<string>('idle')
   const [lastSyncError, setLastSyncError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (typeof navigator === 'undefined' || !navigator.permissions?.query) return
+    const t = setTimeout(() => {
+      setSecureCtx(window.isSecureContext)
+      setGeoSupported(Boolean(navigator.geolocation))
+    }, 0)
+    if (!navigator.permissions?.query) return () => clearTimeout(t)
     let active = true
     navigator.permissions
       .query({ name: 'geolocation' as PermissionName })
@@ -167,6 +173,7 @@ export function FleetMapClient() {
       .catch(() => {})
     return () => {
       active = false
+      clearTimeout(t)
     }
   }, [])
 
@@ -879,9 +886,20 @@ export function FleetMapClient() {
       </div>
 
       {(gpsError || apiError) && (
-        <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200">
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-400" />
-          <span>{gpsError || apiError}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-400" />
+            <span>{gpsError || apiError}</span>
+          </div>
+          {gpsError && (
+            <button
+              type="button"
+              onClick={handleLocateOnce}
+              className="rounded-lg border border-amber-400/40 bg-amber-500/20 px-3 py-1 text-[11px] font-semibold text-amber-100 hover:bg-amber-500/30 transition"
+            >
+              Retry GPS
+            </button>
+          )}
         </div>
       )}
 
@@ -890,8 +908,8 @@ export function FleetMapClient() {
           GPS Diagnostics
         </summary>
         <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-4 font-mono text-[10px]">
-          <span>Secure context: <b className="text-slate-200">{typeof window !== 'undefined' && window.isSecureContext ? 'YES' : 'NO'}</b></span>
-          <span>Geolocation API: <b className="text-slate-200">{typeof navigator !== 'undefined' && Boolean(navigator.geolocation) ? 'YES' : 'NO'}</b></span>
+          <span>Secure context: <b className="text-slate-200">{secureCtx === null ? '—' : secureCtx ? 'YES' : 'NO'}</b></span>
+          <span>Geolocation API: <b className="text-slate-200">{geoSupported === null ? '—' : geoSupported ? 'YES' : 'NO'}</b></span>
           <span>Permission: <b className="text-slate-200 uppercase">{permState}</b></span>
           <span>State: <b className="text-slate-200">{gpsState}</b></span>
           <span>Last error code: <b className="text-slate-200">{lastGeoErrorCode ?? 'none'}</b></span>
