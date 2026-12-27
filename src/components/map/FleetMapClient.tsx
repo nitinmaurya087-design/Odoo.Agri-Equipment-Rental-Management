@@ -297,6 +297,7 @@ export function FleetMapClient() {
       markersRef.current.forEach((m) => m.remove())
       markersRef.current = []
       userMarkerRef.current?.remove()
+      userMarkerRef.current = null
       map.remove()
       mapRef.current = null
     }
